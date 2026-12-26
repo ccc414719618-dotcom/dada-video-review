@@ -1,0 +1,30 @@
+{
+  "name": "dada-video-review",
+  "version": "1.0.0",
+  "description": "Frame-accurate AI video review studio (Antigravity right split-pane MCP App + cross-client Web Studio for Codex, Claude Code, WorkBuddy & any MCP Agent).",
+  "license": "MIT",
+  "type": "module",
+  "homepage": "https://github.com/ccc414719618-dotcom/dada-video-review",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ccc414719618-dotcom/dada-video-review.git"
+  },
+  "bin": {
+    "dada-video-review": "./bin/dada-video-review"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "install:agents": "node scripts/install.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "^2.2.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^4.2.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "dada-auto-open-video-review": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node ./hooks/auto-open-video.mjs",
+        "timeout": 8
+      }
+    ]
+  }
+}

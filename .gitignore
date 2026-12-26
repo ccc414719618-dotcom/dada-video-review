@@ -1,0 +1,9 @@
+node_modules/
+dist/
+data/
+.data-dir
+.DS_Store
+*.log
+debug-*.json
+*.bak
+*.bak.*

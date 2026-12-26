@@ -1,0 +1,1035 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DADA Video Review</title>
+  <style>
+    :root {
+      --bg-app: var(--color-background-primary, #111216);
+      --bg-panel: var(--color-background-secondary, #181a20);
+      --bg-elev: var(--color-background-tertiary, #22252e);
+      --text-main: var(--color-text-primary, #f1f2f6);
+      --text-muted: var(--color-text-secondary, #9aa0ae);
+      --text-dim: var(--color-text-tertiary, #6d7382);
+      --border: var(--color-border-primary, rgba(255, 255, 255, 0.11));
+      --border-strong: var(--color-border-secondary, rgba(255, 255, 255, 0.2));
+      --accent: #C85A32;
+      --accent-hi: #E07A52;
+      --cat-fix: #EF4444;
+      --cat-feel: #F59E0B;
+      --cat-audio: #A855F7;
+      --cat-global: #3B82F6;
+      --stage-bg: #08090c;
+      --radius: 10px;
+      --font: var(--font-sans, -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    .hidden { display: none !important; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg-app);
+      color: var(--text-main);
+      font-family: var(--font);
+      font-size: 13px;
+      line-height: 1.45;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      height: 100dvh;
+      width: 100%;
+      overflow: hidden;
+    }
+
+    /* Header */
+    .topbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-panel);
+      flex-shrink: 0;
+      min-height: 42px;
+    }
+    .brand-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 0 3px rgba(200, 90, 50, 0.22);
+      flex-shrink: 0;
+    }
+    .title-wrap {
+      flex: 1;
+      min-width: 0;
+    }
+    .video-title {
+      font-weight: 600;
+      font-size: 13px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .video-specs {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    body.is-narrow .topbar { padding: 6px 8px; gap: 6px; }
+    body.is-narrow .top-actions .btn-label { display: none; }
+    body.is-narrow .top-actions button { padding: 5px 7px; }
+    body.is-ultra-narrow .video-specs { font-size: 10px; }
+
+    /* Transient on-demand refresh picker (only shown when manual Refresh finds other convo videos) */
+    .refresh-popover {
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border-strong);
+      background: var(--bg-elev);
+      flex-shrink: 0;
+    }
+    .refresh-popover.show { display: flex; }
+    .refresh-pop-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      gap: 8px;
+    }
+    .refresh-pop-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .refresh-pop-btn {
+      font-size: 11.5px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      color: var(--text-main);
+      max-width: 240px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .refresh-pop-btn:hover { border-color: var(--accent); }
+    .refresh-pop-btn.ask-chat {
+      background: rgba(200, 90, 50, 0.16);
+      border-color: var(--accent);
+      color: var(--accent-hi);
+      font-weight: 600;
+    }
+    .drawer-sec-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-top: 2px;
+      letter-spacing: 0.02em;
+    }
+
+    button {
+      font-family: inherit;
+      font-size: 12px;
+      color: var(--text-main);
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 5px 9px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: background 0.14s, border-color 0.14s, transform 0.08s;
+      white-space: nowrap;
+    }
+    button:hover { border-color: var(--border-strong); background: rgba(255, 255, 255, 0.08); }
+    button:active { transform: scale(0.98); }
+    button:disabled { opacity: 0.42; cursor: not-allowed; }
+    button.active {
+      background: rgba(200, 90, 50, 0.18);
+      border-color: var(--accent);
+      color: var(--accent-hi);
+    }
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+    button.primary:hover { background: #b54e28; border-color: #b54e28; }
+    button.ghost { background: transparent; border-color: transparent; padding: 4px 6px; }
+    button.ghost:hover { background: rgba(255, 255, 255, 0.07); }
+    button.icon-btn { padding: 5px 7px; }
+    button.has-update {
+      background: rgba(34, 197, 94, 0.2);
+      border-color: #22c55e;
+      color: #86efac;
+      font-weight: 600;
+    }
+    button.has-update:hover { background: rgba(34, 197, 94, 0.3); }
+    @keyframes spin360 { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    button.spinning .spin-icon { display: inline-block; animation: spin360 0.65s linear infinite; }
+
+    /* Main Workspace Layout — 100% Fluid Responsive + Draggable Split Handle */
+    .workspace {
+      flex: 1;
+      min-height: 0;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    body[data-layout="row"] .workspace {
+      flex-direction: row;
+    }
+
+    .left-col {
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-app);
+      min-height: 0;
+      min-width: 0;
+      overflow: hidden;
+    }
+    body[data-layout="column"] .left-col {
+      flex: 0 0 auto;
+      height: var(--split-row-h, 50%);
+      min-height: 170px;
+      max-height: calc(100% - 210px);
+    }
+    body[data-layout="row"] .left-col {
+      flex: 0 0 auto;
+      width: var(--split-col-w, 56%);
+      min-width: 240px;
+      max-width: calc(100% - 250px);
+      height: 100%;
+    }
+
+    /* Draggable Split Divider */
+    .split-resizer {
+      flex: 0 0 auto;
+      position: relative;
+      z-index: 12;
+      background: var(--border);
+      transition: background 0.15s;
+      user-select: none;
+      touch-action: none;
+    }
+    .split-resizer:hover,
+    .split-resizer.dragging {
+      background: var(--accent);
+    }
+    body[data-layout="column"] .split-resizer {
+      height: 5px;
+      width: 100%;
+      cursor: row-resize;
+    }
+    body[data-layout="column"] .split-resizer::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 1px;
+      transform: translateX(-50%);
+      width: 36px;
+      height: 3px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.24);
+    }
+    body[data-layout="row"] .split-resizer {
+      width: 5px;
+      height: 100%;
+      cursor: col-resize;
+    }
+    body[data-layout="row"] .split-resizer::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 1px;
+      transform: translateY(-50%);
+      height: 36px;
+      width: 3px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.24);
+    }
+
+    /* Cinema Stage — Flex-fills available space cleanly; JS fitVideoStage() sizes pane-box 1:1 to exact video ratio */
+    .stage-wrap {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      min-width: 0;
+      width: 100%;
+      background: var(--bg-app);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      padding: 6px;
+    }
+    body[data-orientation="landscape"]:not([data-compare="true"]) .stage-wrap {
+      padding: 4px;
+    }
+
+    .stage-grid {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      max-width: 100%;
+      max-height: 100%;
+      background: transparent;
+    }
+    .pane-box {
+      position: relative;
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      background: #000;
+      border-radius: 10px;
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.38);
+    }
+    .pane-box.hidden { display: none; }
+
+    /* Compact adjustments when pane is narrow or short */
+    body.is-narrow .transport { padding: 6px 8px 7px; }
+    body.is-narrow .controls-row { gap: 4px; }
+    body.is-narrow .timecode-readout { font-size: 11px; padding: 3px 6px; }
+    body.is-narrow .composer { padding: 7px 8px; }
+    body.is-narrow .notes-header { padding: 5px 8px; }
+    body.is-narrow .notes-list { padding: 6px 8px; }
+    body.is-narrow .footer-bar { padding: 7px 8px; gap: 5px; }
+    body.is-ultra-narrow .btn-step-sec { display: none; }
+    body.is-ultra-narrow .timecode-readout .frame-num { display: none; }
+
+    body.is-compact-h .topbar { padding: 5px 10px; min-height: 36px; }
+    body.is-compact-h .transport { padding: 5px 10px 6px; }
+    body.is-compact-h .timeline-track { height: 18px; margin-bottom: 4px; }
+    body.is-compact-h .composer { padding: 6px 10px; }
+    body.is-compact-h .cat-row { margin-bottom: 5px; gap: 4px; }
+    body.is-compact-h textarea#noteInput { min-height: 38px; padding: 5px 8px; }
+    body.is-compact-h .composer-foot { margin-top: 4px; }
+    body.is-compact-h .footer-bar { padding: 6px 10px; }
+    .pane-label {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      z-index: 6;
+      background: rgba(0, 0, 0, 0.72);
+      color: #f3f4f6;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      padding: 2px 7px;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 500;
+      pointer-events: none;
+      backdrop-filter: blur(4px);
+    }
+
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      background: #000;
+      user-select: none;
+    }
+
+    #overlayCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 5;
+      pointer-events: none;
+    }
+    #overlayCanvas.drawing {
+      pointer-events: auto;
+      cursor: crosshair;
+    }
+
+    .draw-banner {
+      position: absolute;
+      top: 8px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 8;
+      background: rgba(239, 68, 68, 0.92);
+      color: #fff;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+      pointer-events: none;
+      display: none;
+    }
+    .draw-banner.show { display: block; }
+
+    .audio-curtain {
+      position: absolute;
+      inset: 0;
+      z-index: 7;
+      background: rgba(9, 10, 14, 0.92);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      text-align: center;
+      padding: 16px;
+      color: #e9d5ff;
+      backdrop-filter: blur(8px);
+    }
+    .audio-curtain.show { display: flex; }
+    .audio-curtain .big-tc {
+      font-family: var(--mono);
+      font-size: 26px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: #fff;
+    }
+    .audio-curtain p { margin: 0; font-size: 12px; color: #c4b5fd; max-width: 320px; }
+
+    .empty-stage {
+      position: absolute;
+      inset: 0;
+      z-index: 9;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: var(--stage-bg);
+      color: var(--text-muted);
+      padding: 20px;
+      text-align: center;
+    }
+    .empty-stage.show { display: flex; }
+
+    /* Timeline & Transport */
+    .transport {
+      background: var(--bg-panel);
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      padding: 8px 12px 9px;
+      flex-shrink: 0;
+    }
+
+    .timeline-track {
+      position: relative;
+      height: 22px;
+      display: flex;
+      align-items: center;
+      cursor: pointer;
+      user-select: none;
+      margin-bottom: 6px;
+    }
+    .timeline-rail {
+      position: relative;
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.13);
+      overflow: visible;
+    }
+    .timeline-fill {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--accent), var(--accent-hi));
+      pointer-events: none;
+    }
+    .timeline-thumb {
+      position: absolute;
+      top: 50%;
+      left: 0%;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #fff;
+      border: 2px solid var(--accent);
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+    }
+    .timeline-markers {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+    .t-marker {
+      position: absolute;
+      top: -5px;
+      width: 7px;
+      height: 16px;
+      border-radius: 3px;
+      transform: translateX(-50%);
+      pointer-events: auto;
+      cursor: pointer;
+      border: 1px solid rgba(0, 0, 0, 0.5);
+    }
+
+    .controls-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .timecode-readout {
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-main);
+      background: var(--bg-elev);
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+    .timecode-readout .frame-num {
+      color: var(--text-muted);
+      font-weight: 400;
+      margin-left: 5px;
+      font-size: 11px;
+    }
+
+    .compare-audio-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 6px;
+      padding-top: 6px;
+      border-top: 1px dashed var(--border);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .compare-audio-bar.show { display: flex; }
+
+    /* Right Column (Composer + Notes + Footer) */
+    .right-col {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-app);
+      overflow: hidden;
+    }
+
+    /* Composer */
+    .composer {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-panel);
+      flex-shrink: 0;
+    }
+    .cat-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      margin-bottom: 7px;
+      flex-wrap: wrap;
+    }
+    .cat-pill {
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 500;
+      border: 1px solid var(--border);
+      background: var(--bg-elev);
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+    .cat-pill[data-cat="fix"].selected { background: rgba(239,68,68,0.18); border-color: var(--cat-fix); color: #fca5a5; }
+    .cat-pill[data-cat="feel"].selected { background: rgba(245,158,11,0.18); border-color: var(--cat-feel); color: #fcd34d; }
+    .cat-pill[data-cat="audio"].selected { background: rgba(168,85,247,0.18); border-color: var(--cat-audio); color: #d8b4fe; }
+    .cat-pill[data-cat="global"].selected { background: rgba(59,130,246,0.18); border-color: var(--cat-global); color: #93c5fd; }
+
+    .box-badge {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      font-family: var(--mono);
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      color: #fca5a5;
+      padding: 4px 8px;
+      border-radius: 6px;
+      margin-bottom: 6px;
+    }
+    .box-badge.show { display: flex; }
+
+    textarea#noteInput {
+      width: 100%;
+      min-height: 54px;
+      max-height: 110px;
+      resize: vertical;
+      background: var(--bg-app);
+      color: var(--text-main);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 9px;
+      font-family: inherit;
+      font-size: 12.5px;
+      line-height: 1.45;
+      outline: none;
+    }
+    textarea#noteInput:focus { border-color: var(--accent); }
+    .composer-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 6px;
+      gap: 6px;
+    }
+    .shortcut-hint {
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+
+    /* Notes List */
+    .notes-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 12px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-app);
+      flex-shrink: 0;
+      gap: 6px;
+    }
+    .filter-tabs {
+      display: flex;
+      gap: 4px;
+      overflow-x: auto;
+    }
+    .filter-tab {
+      font-size: 11px;
+      padding: 3px 7px;
+      border-radius: 6px;
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-muted);
+    }
+    .filter-tab.active {
+      background: var(--bg-elev);
+      border-color: var(--border);
+      color: var(--text-main);
+      font-weight: 600;
+    }
+
+    .notes-list {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 8px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .notes-empty {
+      color: var(--text-dim);
+      font-size: 12px;
+      text-align: center;
+      padding: 24px 12px;
+      border: 1px dashed var(--border);
+      border-radius: var(--radius);
+    }
+
+    .note-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--cat-fix);
+      border-radius: 8px;
+      padding: 8px 10px;
+      cursor: pointer;
+      transition: border-color 0.14s, background 0.14s;
+    }
+    .note-card:hover { background: var(--bg-elev); }
+    .note-card.cat-feel { border-left-color: var(--cat-feel); }
+    .note-card.cat-audio { border-left-color: var(--cat-audio); }
+    .note-card.cat-global { border-left-color: var(--cat-global); }
+    .note-card.active-note { box-shadow: 0 0 0 1px var(--accent); }
+
+    .note-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+    .note-meta {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-family: var(--mono);
+      color: var(--text-muted);
+      min-width: 0;
+    }
+    .note-tag {
+      font-family: var(--font);
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+    .note-tag.fix { background: rgba(239,68,68,0.18); color: #fca5a5; }
+    .note-tag.feel { background: rgba(245,158,11,0.18); color: #fcd34d; }
+    .note-tag.audio { background: rgba(168,85,247,0.18); color: #d8b4fe; }
+    .note-tag.global { background: rgba(59,130,246,0.18); color: #93c5fd; }
+
+    .note-body {
+      display: flex;
+      gap: 8px;
+      align-items: flex-start;
+    }
+    .note-text {
+      flex: 1;
+      font-size: 12.5px;
+      color: var(--text-main);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .note-thumb {
+      width: 84px;
+      height: 48px;
+      object-fit: contain;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+      background: #000;
+    }
+    body[data-orientation="portrait"] .note-thumb {
+      width: 48px;
+      height: 78px;
+    }
+    .note-box-coords {
+      margin-top: 4px;
+      font-size: 10.5px;
+      font-family: var(--mono);
+      color: var(--text-dim);
+    }
+
+    /* Sticky Action Footer */
+    .footer-bar {
+      padding: 9px 12px;
+      border-top: 1px solid var(--border);
+      background: var(--bg-panel);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+    .footer-bar .primary { flex: 1; justify-content: center; padding: 7px 12px; }
+
+    /* Modal / Video Switcher Drawer */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      background: rgba(0, 0, 0, 0.58);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .drawer-backdrop.show { display: flex; }
+    .drawer {
+      width: min(520px, calc(100vw - 20px));
+      max-height: min(84vh, calc(100vh - 24px));
+      background: var(--bg-panel);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+    }
+    .drawer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      font-weight: 600;
+    }
+    .drawer-body {
+      padding: 12px 14px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .path-row {
+      display: flex;
+      gap: 6px;
+    }
+    input[type="text"] {
+      flex: 1;
+      background: var(--bg-app);
+      color: var(--text-main);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 6px 9px;
+      font-size: 12px;
+      font-family: var(--mono);
+      outline: none;
+    }
+    input[type="text"]:focus { border-color: var(--accent); }
+    .recent-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      max-height: 290px;
+      overflow-y: auto;
+    }
+    .recent-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 9px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--bg-app);
+      cursor: pointer;
+      text-align: left;
+    }
+    .recent-item:hover { border-color: var(--accent); background: var(--bg-elev); }
+    .recent-name { font-weight: 500; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .recent-sub { font-size: 10.5px; color: var(--text-dim); font-family: var(--mono); }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 58px;
+      left: 50%;
+      transform: translateX(-50%) translateY(10px);
+      background: rgba(20, 22, 28, 0.96);
+      color: #fff;
+      border: 1px solid var(--border-strong);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s, transform 0.18s;
+      z-index: 50;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.4);
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand-dot"></div>
+      <div class="title-wrap">
+        <div id="videoTitle" class="video-title">DADA Video Review</div>
+        <div id="videoSpecs" class="video-specs">等待加载视频…</div>
+      </div>
+      <div class="top-actions">
+        <button id="btnRefresh" title="检查并加载最新修改好的视频，或拉取当前对话的视频 (快捷键 R)"><span class="spin-icon">↻</span><span class="btn-label"> 刷新</span></button>
+        <button id="btnAudioPass" title="纯声音闭眼查验模式 (快捷键 A)">🎧<span class="btn-label"> 纯声音</span></button>
+        <button id="btnCompare" title="开启/退出双屏并排对比">⇄<span class="btn-label"> 对比</span></button>
+        <button id="btnSwitchVideo" title="切换各对话审片视频或本地文件">📂<span class="btn-label"> 视频</span></button>
+      </div>
+    </header>
+
+    <!-- On-Demand Popover (only appears briefly when clicking Refresh and current video has no newer revision) -->
+    <div class="refresh-popover" id="refreshPopover">
+      <div class="refresh-pop-head">
+        <span>当前视频无新版 · 切到其他对话的视频，或直接让左侧本对话推送：</span>
+        <button class="ghost" id="btnCloseRefreshPop" style="padding:1px 5px;font-size:11px;">✕</button>
+      </div>
+      <div class="refresh-pop-list" id="refreshPopList"></div>
+    </div>
+
+    <main class="workspace">
+      <!-- Left: Video Stage & Transport -->
+      <section class="left-col">
+        <div class="stage-wrap" id="stageWrap">
+          <div class="stage-grid">
+            <div class="pane-box hidden" id="comparePane">
+              <div class="pane-label" id="compareLabel">参考原片</div>
+              <video id="compareVideo" playsinline preload="metadata" crossorigin="anonymous"></video>
+            </div>
+            <div class="pane-box" id="mainPane">
+              <div class="pane-label hidden" id="mainLabel">当前审片</div>
+              <video id="mainVideo" playsinline preload="metadata" crossorigin="anonymous"></video>
+              <canvas id="overlayCanvas"></canvas>
+              <div class="draw-banner" id="drawBanner">画框标注中：按住左键拖拽框选画面 · Esc 取消</div>
+              <div class="audio-curtain" id="audioCurtain">
+                <div style="font-size:22px;">🎧 纯声音闭眼定稿轮</div>
+                <div class="big-tc" id="curtainTc">00:00.000</div>
+                <p>专听剪辑接缝 Room Tone、同类操作音色一致、动作对齐与 BGM 留白。按空格播放/暂停，随时在下方记下声音问题。</p>
+                <button id="btnExitAudioCurtain">恢复显示画面</button>
+              </div>
+            </div>
+          </div>
+          <div class="empty-stage" id="emptyStage">
+            <div style="font-size:15px;font-weight:600;color:var(--text-main);">右侧分屏审片台已就绪</div>
+            <div style="max-width:300px;font-size:12px;">等待 AI 推送视频，或点击下方直接打开本地成片 / 审片小样。</div>
+            <button class="primary" id="btnEmptyOpen">📂 选择视频开始审片</button>
+          </div>
+        </div>
+
+        <div class="transport">
+          <div class="timeline-track" id="timelineTrack">
+            <div class="timeline-rail" id="timelineRail">
+              <div class="timeline-fill" id="timelineFill"></div>
+              <div class="timeline-markers" id="timelineMarkers"></div>
+              <div class="timeline-thumb" id="timelineThumb"></div>
+            </div>
+          </div>
+
+          <div class="controls-row">
+            <div class="ctrl-group">
+              <button class="icon-btn" id="btnPlay" title="播放/暂停 (Space)">▶</button>
+              <button class="icon-btn btn-step-sec" id="btnPrevSec" title="后退 1 秒 (Shift+←)">«1s</button>
+              <button class="icon-btn" id="btnPrevFrame" title="上一帧 (←)">‹1f</button>
+              <button class="icon-btn" id="btnNextFrame" title="下一帧 (→)">1f›</button>
+              <button class="icon-btn btn-step-sec" id="btnNextSec" title="前进 1 秒 (Shift+→)">1s»</button>
+            </div>
+            <div class="timecode-readout" id="timecodeReadout">
+              <span id="tcText">00:00.000</span><span class="frame-num" id="frameText">F#0</span>
+            </div>
+            <div class="ctrl-group">
+              <button id="btnSpeed" title="倍速切换 ([ / ])">1.0x</button>
+              <button id="btnDraw" title="在当前帧画框标注 (D)">⬜ 画框 [D]</button>
+            </div>
+          </div>
+
+          <div class="compare-audio-bar" id="compareAudioBar">
+            <span>对比模式音频：</span>
+            <div class="ctrl-group">
+              <button id="btnHearMain" class="active">听当前版</button>
+              <button id="btnHearCompare">听参考原片</button>
+              <button id="btnClearCompare" class="ghost">退出对比</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Draggable Split Divider (resizes Video vs Notes smoothly in both stacked & side-by-side layouts) -->
+      <div class="split-resizer" id="splitResizer" title="拖动调整视频与意见区大小比例（双击恢复默认）"></div>
+
+      <!-- Right: Composer + Notes + Delivery Actions -->
+      <section class="right-col">
+        <div class="composer">
+          <div class="cat-row" id="catRow">
+            <button class="cat-pill selected" data-cat="fix">🔴 精确修改</button>
+            <button class="cat-pill" data-cat="feel">🟡 体感卡点(要2方案)</button>
+            <button class="cat-pill" data-cat="audio">🟣 纯声音</button>
+            <button class="cat-pill" data-cat="global">🔵 全局意见</button>
+          </div>
+          <div class="box-badge" id="boxBadge">
+            <span id="boxBadgeText">已框选区域</span>
+            <button class="ghost" id="btnClearBox" style="padding:1px 5px;color:#fca5a5;">清除框</button>
+          </div>
+          <textarea id="noteInput" placeholder="输入修改意见…（按 D 画红框，Enter 直接记录，Shift+Enter 换行）"></textarea>
+          <div class="composer-foot">
+            <span class="shortcut-hint" id="composerMeta">时间点: 00:00.000</span>
+            <div class="ctrl-group">
+              <button class="primary" id="btnAddNote">＋ 记录意见</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="notes-header">
+          <div class="filter-tabs" id="filterTabs">
+            <button class="filter-tab active" data-filter="all">全部 <span id="cntAll">0</span></button>
+            <button class="filter-tab" data-filter="fix">🔴 <span id="cntFix">0</span></button>
+            <button class="filter-tab" data-filter="feel">🟡 <span id="cntFeel">0</span></button>
+            <button class="filter-tab" data-filter="audio">🟣 <span id="cntAudio">0</span></button>
+            <button class="filter-tab" data-filter="global">🔵 <span id="cntGlobal">0</span></button>
+          </div>
+          <button class="ghost" id="btnClearAll" title="清空当前视频意见" style="font-size:11px;color:var(--text-dim);">清空</button>
+        </div>
+
+        <div class="notes-list" id="notesList">
+          <div class="notes-empty">
+            暂无审片意见。<br/>播到问题画面按 <b>D</b> 画框，或直接输入全局/声音意见。
+          </div>
+        </div>
+
+        <footer class="footer-bar">
+          <button class="primary" id="btnSendChat" title="直接把整理好的修改单发到当前 Antigravity 对话">🚀 发送到对话返修</button>
+          <button id="btnAttachCtx" title="将修改意见附为下一条消息的上下文胶囊">📎 附上下文</button>
+          <button id="btnCopyPrompt" title="复制结构化修改提示词">📋 复制</button>
+        </footer>
+      </section>
+    </main>
+  </div>
+
+  <!-- Video Switcher / Compare Modal -->
+  <div class="drawer-backdrop" id="videoDrawer">
+    <div class="drawer">
+      <div class="drawer-head">
+        <span id="drawerTitle">选择视频</span>
+        <div class="ctrl-group">
+          <button id="btnAskChatFromDrawer" class="primary" style="padding:4px 8px;font-size:11.5px;" title="让左侧当前对话把最新视频推送过来">📍 同步本对话视频</button>
+          <button class="ghost" id="btnCloseDrawer">✕</button>
+        </div>
+      </div>
+      <div class="drawer-body">
+        <div class="path-row">
+          <input type="text" id="manualPathInput" placeholder="粘贴本地视频路径 (/path/to/video.mp4)" />
+          <button class="primary" id="btnLoadManualPath">打开</button>
+          <button id="btnFinderPick" title="打开系统访达选择视频">浏览…</button>
+        </div>
+        <div class="path-row">
+          <input type="text" id="recentSearchInput" placeholder="搜索最近渲染的成片/小样…" style="font-family:var(--font);" />
+          <button id="btnRefreshRecent">刷新</button>
+        </div>
+        <div class="recent-list" id="recentList"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <!--APP_SCRIPT_INLINE-->
+</body>
+</html>

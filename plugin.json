@@ -1,0 +1,12 @@
+{
+  "name": "dada-video-review",
+  "displayName": "DADA Video Review",
+  "version": "1.0.0",
+  "description": "In-pane frame-accurate video review, D-key bounding-box annotation, side-by-side reference comparison, and one-click AI revision handoff inside Antigravity's right split pane.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "在右侧分屏打开最新成片审片",
+    "打开参考视频和复刻小样的并排对比审片",
+    "汇总本期所有审片意见做复盘提纯"
+  ]
+}
