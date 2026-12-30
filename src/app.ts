@@ -47,6 +47,7 @@ const WEB_ROUTE_MAP: Record<string, string> = {
   app_list_recent_videos: '/api/recent',
   app_archive_session: '/api/archive',
   app_submit_review: '/api/submit-review',
+  app_check_update: '/api/check-update',
 };
 
 type NoteCategory = 'fix' | 'feel' | 'audio' | 'global';
@@ -108,6 +109,20 @@ interface ActiveSessionItem {
   updatedAt?: string;
   mtimeMs?: number;
   isFreshRender?: boolean;
+}
+
+interface UpdateInfo {
+  ok: boolean;
+  offline: boolean;
+  disabled: boolean;
+  currentVersion: string;
+  latestVersion: string;
+  hasUpdate: boolean;
+  repoUrl: string;
+  installDir: string;
+  updateCmd: string;
+  agentPrompt: string;
+  checkedAt: string;
 }
 
 interface SessionPayload {
@@ -228,6 +243,8 @@ const btnSendChat = $<HTMLButtonElement>('btnSendChat');
 const btnAttachCtx = $<HTMLButtonElement>('btnAttachCtx');
 const btnCopyPrompt = $<HTMLButtonElement>('btnCopyPrompt');
 const btnShortcuts = $<HTMLButtonElement>('btnShortcuts');
+const btnAppUpdate = $<HTMLButtonElement>('btnAppUpdate');
+const appUpdateLabel = $<HTMLSpanElement>('appUpdateLabel');
 const brandEmblem = $<HTMLDivElement>('brandEmblem');
 const composerCard = $<HTMLDivElement>('composerCard');
 const catRowEl = $<HTMLDivElement>('catRow');
@@ -243,6 +260,17 @@ const videoDrawer = $<HTMLDivElement>('videoDrawer');
 const videoDrawerCard = $<HTMLDivElement>('videoDrawerCard');
 const shortcutsModal = $<HTMLDivElement>('shortcutsModal');
 const shortcutsCard = $<HTMLDivElement>('shortcutsCard');
+const appVersionText = $<HTMLSpanElement>('appVersionText');
+const btnManualCheckUpdate = $<HTMLButtonElement>('btnManualCheckUpdate');
+const updateModal = $<HTMLDivElement>('updateModal');
+const updateCard = $<HTMLDivElement>('updateCard');
+const updateVersionBadge = $<HTMLSpanElement>('updateVersionBadge');
+const updateRepoLink = $<HTMLAnchorElement>('updateRepoLink');
+const updateCmdCode = $<HTMLElement>('updateCmdCode');
+const btnCopyUpdateCmd = $<HTMLButtonElement>('btnCopyUpdateCmd');
+const btnSendUpdateToAgent = $<HTMLButtonElement>('btnSendUpdateToAgent');
+const btnCopyUpdatePrompt = $<HTMLButtonElement>('btnCopyUpdatePrompt');
+const btnDismissUpdate = $<HTMLButtonElement>('btnDismissUpdate');
 const drawerTitle = $<HTMLSpanElement>('drawerTitle');
 const manualPathInput = $<HTMLInputElement>('manualPathInput');
 const recentSearchInput = $<HTMLInputElement>('recentSearchInput');
@@ -1479,7 +1507,7 @@ function buildSmartRevisionPrompt(): string {
 
 // ---------- Server Sync ----------
 
-const app = new App({ name: 'DADA Video Review', version: '1.0.0' }, {});
+const app = new App({ name: 'DADA Video Review', version: '1.2.0' }, {});
 
 async function callBackend(
   name: string,
@@ -2502,6 +2530,134 @@ shortcutsModal.addEventListener('click', (ev) => {
   if (ev.target === shortcutsModal) shortcutsModal.classList.remove('show');
 });
 
+// ---------- GitHub Update Check & Modal ----------
+const DISMISSED_VER_KEY = 'dada_review_dismissed_ver';
+let latestUpdateInfo: UpdateInfo | null = null;
+let updateCheckInFlight = false;
+
+function readDismissedVersion(): string {
+  try {
+    return window.localStorage?.getItem(DISMISSED_VER_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+function saveDismissedVersion(ver: string) {
+  try {
+    window.localStorage?.setItem(DISMISSED_VER_KEY, ver);
+  } catch {
+    // ignore storage restrictions in sandboxed iframes
+  }
+}
+
+function populateUpdateModal(info: UpdateInfo) {
+  updateVersionBadge.textContent = `v${info.currentVersion} → v${info.latestVersion}`;
+  updateRepoLink.href = info.repoUrl || 'https://github.com/ccc414719618-dotcom/dada-video-review';
+  updateCmdCode.textContent = info.updateCmd;
+  updateCmdCode.title = info.updateCmd;
+  btnSendUpdateToAgent.style.display = !IS_WEB_MODE && state.canSendMessage ? '' : 'none';
+}
+
+async function checkAppUpdate(manual = false) {
+  if (updateCheckInFlight) return;
+  updateCheckInFlight = true;
+  if (manual) {
+    btnManualCheckUpdate.disabled = true;
+    btnManualCheckUpdate.textContent = '检查中…';
+  }
+  try {
+    const res = await callBackend('app_check_update', { force: manual });
+    const info = res.structuredContent as UpdateInfo | undefined;
+    if (!info) {
+      if (manual) showToast('检查更新失败，请稍后再试');
+      return;
+    }
+    latestUpdateInfo = info;
+    appVersionText.textContent = `DADA Video Review v${info.currentVersion}`;
+    const dismissed = readDismissedVersion();
+    const shouldShowBadge = info.hasUpdate && (manual || dismissed !== info.latestVersion);
+    if (shouldShowBadge) {
+      appUpdateLabel.textContent = `v${info.latestVersion}`;
+      btnAppUpdate.title = `发现新版本 v${info.latestVersion}（当前 v${info.currentVersion}），点击查看更新方式`;
+      btnAppUpdate.classList.remove('hidden');
+      populateUpdateModal(info);
+      if (manual) {
+        shortcutsModal.classList.remove('show');
+        updateModal.classList.add('show');
+      }
+    } else {
+      if (!info.hasUpdate) btnAppUpdate.classList.add('hidden');
+      if (manual) {
+        showToast(
+          info.disabled
+            ? `已关闭自动检查更新（当前 v${info.currentVersion}）`
+            : info.offline
+              ? '暂时无法连接 GitHub 检查更新'
+              : `当前已是最新版本 (v${info.currentVersion})`
+        );
+      }
+    }
+  } catch {
+    if (manual) showToast('暂时无法连接 GitHub 检查更新');
+  } finally {
+    updateCheckInFlight = false;
+    if (manual) {
+      btnManualCheckUpdate.disabled = false;
+      btnManualCheckUpdate.textContent = '检查更新';
+    }
+  }
+}
+
+btnAppUpdate.addEventListener('click', () => {
+  if (latestUpdateInfo) populateUpdateModal(latestUpdateInfo);
+  updateModal.classList.add('show');
+});
+$('btnCloseUpdate').addEventListener('click', () => updateModal.classList.remove('show'));
+updateModal.addEventListener('click', (ev) => {
+  if (ev.target === updateModal) updateModal.classList.remove('show');
+});
+btnManualCheckUpdate.addEventListener('click', () => {
+  void checkAppUpdate(true);
+});
+btnCopyUpdateCmd.addEventListener('click', async () => {
+  if (!latestUpdateInfo) return;
+  await copyToClipboard(latestUpdateInfo.updateCmd);
+  showToast('已复制终端更新命令');
+});
+btnCopyUpdatePrompt.addEventListener('click', async () => {
+  if (!latestUpdateInfo) return;
+  await copyToClipboard(latestUpdateInfo.agentPrompt);
+  showToast('已复制 AI 更新提示词，发给任意 Agent 即可');
+});
+btnSendUpdateToAgent.addEventListener('click', async () => {
+  if (!latestUpdateInfo) return;
+  const prompt = latestUpdateInfo.agentPrompt;
+  try {
+    const res = await app.sendMessage({
+      role: 'user',
+      content: [{ type: 'text', text: prompt }],
+    });
+    if (res?.isError) {
+      await copyToClipboard(prompt);
+      showToast('已复制更新提示词（请粘贴发送到对话）');
+    } else {
+      updateModal.classList.remove('show');
+      showToast('已将更新指令发送到当前对话');
+    }
+  } catch {
+    await copyToClipboard(prompt);
+    showToast('已复制更新提示词（请粘贴发送到对话）');
+  }
+});
+btnDismissUpdate.addEventListener('click', () => {
+  if (!latestUpdateInfo) return;
+  saveDismissedVersion(latestUpdateInfo.latestVersion);
+  btnAppUpdate.classList.add('hidden');
+  updateModal.classList.remove('show');
+  showToast(`已跳过 v${latestUpdateInfo.latestVersion} 提醒`);
+});
+
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     emptyPrism3d.stop();
@@ -2517,7 +2673,8 @@ window.addEventListener('keydown', (ev) => {
   const tag = (ev.target as HTMLElement)?.tagName;
   const isTyping = tag === 'TEXTAREA' || tag === 'INPUT';
   if (ev.key === 'Escape') {
-    if (shortcutsModal.classList.contains('show')) shortcutsModal.classList.remove('show');
+    if (updateModal.classList.contains('show')) updateModal.classList.remove('show');
+    else if (shortcutsModal.classList.contains('show')) shortcutsModal.classList.remove('show');
     else if (videoDrawer.classList.contains('show')) videoDrawer.classList.remove('show');
     else if (state.drawMode) setDrawMode(false);
     else if (state.pendingBox) setPendingBox(null);
@@ -2571,6 +2728,7 @@ attachSpotlight(composerCard);
 attachTiltedCard(brandEmblem, 10);
 attachTiltedCard(videoDrawerCard, 1.8);
 attachTiltedCard(shortcutsCard, 1.8);
+attachTiltedCard(updateCard, 1.8);
 attachMagnetic(btnPlay, 2.0);
 attachMagnetic($('btnEmptyOpen'), 2.5);
 attachMagnetic(btnSendChat, 1.8);
@@ -2616,6 +2774,7 @@ window.requestAnimationFrame(() => syncAllSliders());
         }
       });
     }
+    window.setTimeout(() => void checkAppUpdate(false), 1800);
     return;
   }
 
@@ -2644,6 +2803,7 @@ window.requestAnimationFrame(() => syncAllSliders());
     updateAdaptiveLayout();
     renderNotes();
     window.requestAnimationFrame(() => syncAllSliders());
+    window.setTimeout(() => void checkAppUpdate(false), 1800);
   } catch (err) {
     videoSpecsEl.textContent = `连接宿主失败: ${String(err)}`;
   }

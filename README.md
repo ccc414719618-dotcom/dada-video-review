@@ -23,6 +23,22 @@ Frame-accurate AI video review studio featuring D-key bounding-box annotations, 
 5. 做一次语法与构建自检（node --check src/server.mjs 并确认 dist/app.html 存在），最后告诉我已为哪些客户端安装成功、共享数据目录在哪里、以及是否需要重启客户端生效。
 ```
 
+### 老用户如何更新
+
+本地安装不会自动覆盖。已经安装过的用户可以直接在本地仓库目录执行：
+
+```bash
+git pull && npm run build
+```
+
+或把下面这句话发给你的 AI Agent 自动更新：
+
+```text
+请帮我更新本地的 dada-video-review 审片插件到最新版：找到已克隆目录（~/.gemini/config/plugins/dada-video-review 或 ~/.local/share/dada-video-review），执行 git pull && node scripts/install.mjs --clients auto，并自检 dist/app.html 与 src/server.mjs，完成后告诉我是否需要重启客户端。
+```
+
+> 从 **v1.2.0** 起，审片台会在启动后静默检查 GitHub 最新版本（6 小时本地缓存，断网不阻塞），发现新版时右上角会提示版本号并支持一键复制命令或发给对话更新。
+
 ---
 
 ## 支持的客户端
@@ -62,7 +78,8 @@ node scripts/install.mjs --skip-build                  # 跳过 npm install 与�
 
 ## 核心功能与快捷键
 
-- **Pro Darkroom Studio UI（v1.1.0）**：采用中性暗房炭灰配色以 100% 保真视频原色，全套线性 SVG 图标取代原始 Emoji，支持窄分屏 / 宽屏 Web Studio 双密度自适应、滑动胶囊/聚光微交互以及系统 `prefers-reduced-motion` 减少动态偏好。
+- **Pro Darkroom Studio UI**：采用中性暗房炭灰配色以 100% 保真视频原色，全套线性 SVG 图标取代原始 Emoji，支持窄分屏 / 宽屏 Web Studio 双密度自适应、滑动胶囊/聚光微交互以及系统 `prefers-reduced-motion` 减少动态偏好。
+- **自动检查新版本（v1.2.0）**：启动后在后台静默检查 GitHub 最新版本（6 小时缓存、断网静默跳过），有新版时右上角出现提示胶囊，点击可一键复制更新命令、复制 AI 更新提示词或直接发送到对话；也可以在右上角 `?` 快捷键指南底部手动点击 **检查更新**。
 - **默认干净单屏 + 自适应横竖屏**：通过 `ResizeObserver` 自动识别 9:16 竖屏 / 16:9 横屏并实时贴合窗口尺寸，支持拖拽分隔条与窄/矮窗口紧凑排版。
 - **智能横竖屏对比排版（严格按需开启）**：仅当显式传入 `compareVideoPath` 或点击 **对比** 按钮时开启——横版视频自动**上下堆叠对比**，竖版视频自动**左右并排对比**，可随时一键 **退出对比**。
 - **框选批注 + 自动截帧 PNG**：按下 **`D`** 在画面拖拽红框，提交意见后自动截取带红框 PNG 快照供 AI 直接看图定位，红框自动清空。
@@ -99,6 +116,7 @@ node scripts/install.mjs --skip-build                  # 跳过 npm install 与�
 | --- | --- |
 | `DADA_REVIEW_SCAN_ROOTS` | 额外扫描最近成片的目录列表（冒号 `:` 或逗号 `,` 分隔；默认自动扫描当前工作目录及 `Desktop` / `Downloads` / `Movies` / `Videos`） |
 | `DADA_REVIEW_DATA_DIR` | 覆盖审片记录 JSON、红框截图 PNG 与收件箱存储目录 |
+| `DADA_REVIEW_NO_UPDATE_CHECK` | 设为 `1` 可关闭启动时的 GitHub 版本更新检查 |
 
 独立启动审片台：
 

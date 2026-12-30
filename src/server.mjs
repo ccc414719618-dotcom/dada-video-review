@@ -33,6 +33,19 @@ import { z } from 'zod';
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN_ROOT = path.resolve(__dirname, '..');
+const PKG_VERSION = (() => {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'package.json'), 'utf8'));
+    if (typeof pkg?.version === 'string' && pkg.version.trim()) return pkg.version.trim();
+  } catch {
+    // ignore
+  }
+  return '1.2.0';
+})();
+const REPO_WEB_URL = 'https://github.com/ccc414719618-dotcom/dada-video-review';
+const RAW_PKG_URL = 'https://raw.githubusercontent.com/ccc414719618-dotcom/dada-video-review/main/package.json';
+const LATEST_RELEASE_API_URL = 'https://api.github.com/repos/ccc414719618-dotcom/dada-video-review/releases/latest';
+const UPDATE_CHECK_TTL_MS = 6 * 60 * 60 * 1000;
 const HTML_PATH = process.env.DADA_REVIEW_APP_HTML || path.join(PLUGIN_ROOT, 'dist', 'app.html');
 const APP_URI = 'ui://dada-video-review/app.html';
 
@@ -146,6 +159,7 @@ const SNAPSHOTS_DIR = path.join(DATA_DIR, 'snapshots');
 const CONVS_DIR = path.join(DATA_DIR, 'conversations');
 const INBOX_DIR = path.join(DATA_DIR, 'inbox');
 const LAST_SESSION_PATH = path.join(DATA_DIR, 'last-session.json');
+const UPDATE_CACHE_PATH = path.join(DATA_DIR, 'update-check.json');
 
 fs.mkdirSync(REVIEWS_DIR, { recursive: true });
 fs.mkdirSync(SNAPSHOTS_DIR, { recursive: true });
@@ -402,6 +416,11 @@ function createMediaServer() {
               }
               if (url.pathname === '/api/submit-review') {
                 sendJson(res, 200, handleSubmitReview(body));
+                return;
+              }
+              if (url.pathname === '/api/check-update') {
+                const result = await handleCheckUpdate(body);
+                sendJson(res, 200, result);
                 return;
               }
               sendJson(res, 404, { isError: true, message: `Unknown API route: ${url.pathname}` });
@@ -1168,7 +1187,7 @@ function handleSubmitReview({
 const { origin: MEDIA_ORIGIN } = await createMediaServer();
 
 const mcp = new McpServer(
-  { name: 'dada-video-review', version: '1.0.0' },
+  { name: 'dada-video-review', version: PKG_VERSION },
   { capabilities: { tools: {}, resources: {} } }
 );
 
@@ -1957,6 +1976,165 @@ registerAppTool(
     _meta: APP_ONLY_META,
   },
   async (args) => handlePickLocalFile(args)
+);
+
+// ---------- GitHub Update Checker (6h cached, offline-safe) ----------
+
+function compareSemver(a, b) {
+  const parse = (v) =>
+    String(v || '')
+      .trim()
+      .replace(/^v/i, '')
+      .split('-')[0]
+      .split('.')
+      .slice(0, 3)
+      .map((n) => {
+        const num = Number.parseInt(n, 10);
+        return Number.isFinite(num) && num >= 0 ? num : 0;
+      });
+  const pa = parse(a);
+  const pb = parse(b);
+  for (let i = 0; i < 3; i++) {
+    const da = pa[i] || 0;
+    const db = pb[i] || 0;
+    if (da > db) return 1;
+    if (da < db) return -1;
+  }
+  return 0;
+}
+
+async function fetchJsonWithTimeout(url, timeoutMs = 4000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      method: 'GET',
+      headers: {
+        'User-Agent': `dada-video-review/${PKG_VERSION}`,
+        'Cache-Control': 'no-cache',
+      },
+      signal: controller.signal,
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function handleCheckUpdate({ force = false } = {}) {
+  const nowMs = Date.now();
+  const buildResult = ({ ok, offline, disabled, latestVersion, checkedAt }) => {
+    const cleanLatest = String(latestVersion || '').trim().replace(/^v/i, '');
+    const hasUpdate = Boolean(cleanLatest) && compareSemver(cleanLatest, PKG_VERSION) > 0;
+    const displayVer = cleanLatest || PKG_VERSION;
+    const structuredContent = {
+      ok: Boolean(ok),
+      offline: Boolean(offline),
+      disabled: Boolean(disabled),
+      currentVersion: PKG_VERSION,
+      latestVersion: cleanLatest || PKG_VERSION,
+      hasUpdate,
+      repoUrl: REPO_WEB_URL,
+      installDir: PLUGIN_ROOT,
+      updateCmd: `cd "${PLUGIN_ROOT}" && git pull && npm run build`,
+      agentPrompt: `请帮我更新本地的 dada-video-review 审片插件到最新版（v${displayVer}）：进入 ${PLUGIN_ROOT} 执行 git pull && node scripts/install.mjs --clients auto，并自检 dist/app.html 与 src/server.mjs，完成后告诉我是否需要重启客户端。`,
+      checkedAt: checkedAt || new Date(nowMs).toISOString(),
+    };
+    const summary = disabled
+      ? `Update check disabled (v${PKG_VERSION})`
+      : offline
+        ? `Update check offline (v${PKG_VERSION})`
+        : hasUpdate
+          ? `Update available: v${PKG_VERSION} -> v${cleanLatest}`
+          : `Up to date (v${PKG_VERSION})`;
+    return {
+      content: [{ type: 'text', text: summary }],
+      structuredContent,
+    };
+  };
+
+  if (process.env.DADA_REVIEW_NO_UPDATE_CHECK === '1') {
+    return buildResult({ ok: true, offline: false, disabled: true, latestVersion: PKG_VERSION });
+  }
+
+  if (!force) {
+    try {
+      if (fs.existsSync(UPDATE_CACHE_PATH)) {
+        const cached = JSON.parse(fs.readFileSync(UPDATE_CACHE_PATH, 'utf8'));
+        const cachedMs = cached?.checkedAt ? Date.parse(cached.checkedAt) || 0 : 0;
+        if (cached?.latestVersion && nowMs - cachedMs < UPDATE_CHECK_TTL_MS) {
+          return buildResult({
+            ok: true,
+            offline: false,
+            disabled: false,
+            latestVersion: cached.latestVersion,
+            checkedAt: cached.checkedAt,
+          });
+        }
+      }
+    } catch {
+      // ignore corrupted cache
+    }
+  }
+
+  let latestVersion = '';
+  try {
+    const pkg = await fetchJsonWithTimeout(RAW_PKG_URL, 4000);
+    if (typeof pkg?.version === 'string' && pkg.version.trim()) {
+      latestVersion = pkg.version.trim().replace(/^v/i, '');
+    }
+  } catch {
+    // fallback to GitHub releases API below
+  }
+
+  if (!latestVersion) {
+    try {
+      const rel = await fetchJsonWithTimeout(LATEST_RELEASE_API_URL, 4000);
+      if (typeof rel?.tag_name === 'string' && rel.tag_name.trim()) {
+        latestVersion = rel.tag_name.trim().replace(/^v/i, '');
+      }
+    } catch {
+      // offline or unreachable
+    }
+  }
+
+  if (!latestVersion) {
+    return buildResult({ ok: false, offline: true, disabled: false, latestVersion: PKG_VERSION });
+  }
+
+  const checkedAt = new Date(nowMs).toISOString();
+  try {
+    fs.writeFileSync(
+      UPDATE_CACHE_PATH,
+      JSON.stringify({ checkedAt, latestVersion }, null, 2),
+      'utf8'
+    );
+  } catch {
+    // non-fatal if data dir is read-only
+  }
+
+  return buildResult({
+    ok: true,
+    offline: false,
+    disabled: false,
+    latestVersion,
+    checkedAt,
+  });
+}
+
+registerAppTool(
+  mcp,
+  'app_check_update',
+  {
+    title: 'Check for Plugin Updates',
+    description: 'App-only tool to check GitHub for a newer version of DADA Video Review (6h cached, offline-safe).',
+    inputSchema: {
+      force: z.boolean().optional(),
+    },
+    _meta: APP_ONLY_META,
+  },
+  async (args = {}) => handleCheckUpdate(args)
 );
 
 if (STANDALONE_MODE) {
