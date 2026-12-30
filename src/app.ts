@@ -2,8 +2,26 @@ import {
   App,
   applyDocumentTheme,
   applyHostFonts,
-  applyHostStyleVariables,
 } from '@modelcontextprotocol/ext-apps';
+
+const REDUCED_MOTION =
+  typeof window !== 'undefined' &&
+  window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+// ---------- Linear SVG Icon System (Zero raw UI emojis) ----------
+const ICONS = {
+  play: `<svg class="ico ico-fill" viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>`,
+  pause: `<svg class="ico ico-fill" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>`,
+  refresh: `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>`,
+  sparkle: `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.3L19 10l-5.1 1.7L12 17l-1.9-5.3L5 10l5.1-1.7L12 3z"/></svg>`,
+  compare: `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="8" height="16" rx="1.5"/><rect x="13" y="4" width="8" height="16" rx="1.5"/></svg>`,
+  close: `<svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
+  send: `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2L11 13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>`,
+  box: `<svg class="ico" style="width:11px;height:11px;" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="4 2"/></svg>`,
+  pin: `<svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17v5"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/></svg>`,
+  disk: `<svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><line x1="4" y1="14" x2="20" y2="14"/><circle cx="16.5" cy="17" r="0.8" fill="currentColor" stroke="none"/></svg>`,
+  sync: `<svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg>`,
+};
 
 // ---------- Runtime Mode Detection (Antigravity MCP App vs Standalone Web Studio) ----------
 const urlParams = new URLSearchParams(window.location.search);
@@ -209,13 +227,489 @@ const notesList = $<HTMLDivElement>('notesList');
 const btnSendChat = $<HTMLButtonElement>('btnSendChat');
 const btnAttachCtx = $<HTMLButtonElement>('btnAttachCtx');
 const btnCopyPrompt = $<HTMLButtonElement>('btnCopyPrompt');
+const btnShortcuts = $<HTMLButtonElement>('btnShortcuts');
+const brandEmblem = $<HTMLDivElement>('brandEmblem');
+const composerCard = $<HTMLDivElement>('composerCard');
+const catRowEl = $<HTMLDivElement>('catRow');
+const catSlider = $<HTMLDivElement>('catSlider');
+const filterTabsEl = $<HTMLDivElement>('filterTabs');
+const filterSlider = $<HTMLDivElement>('filterSlider');
+const timelineTicks = $<HTMLDivElement>('timelineTicks');
+const timelineHoverTip = $<HTMLDivElement>('timelineHoverTip');
+const empty3dCanvas = $<HTMLCanvasElement>('empty3dCanvas');
+const audio3dCanvas = $<HTMLCanvasElement>('audio3dCanvas');
 
 const videoDrawer = $<HTMLDivElement>('videoDrawer');
+const videoDrawerCard = $<HTMLDivElement>('videoDrawerCard');
+const shortcutsModal = $<HTMLDivElement>('shortcutsModal');
+const shortcutsCard = $<HTMLDivElement>('shortcutsCard');
 const drawerTitle = $<HTMLSpanElement>('drawerTitle');
 const manualPathInput = $<HTMLInputElement>('manualPathInput');
 const recentSearchInput = $<HTMLInputElement>('recentSearchInput');
 const recentList = $<HTMLDivElement>('recentList');
 const toastEl = $<HTMLDivElement>('toast');
+
+// ---------- React Bits Motion Utilities (Spotlight / TiltedCard / Magnetic / Sliding Capsule) ----------
+
+function attachSpotlight(el: HTMLElement | null) {
+  if (!el || REDUCED_MOTION) return;
+  el.addEventListener('pointermove', (ev) => {
+    const r = el.getBoundingClientRect();
+    el.style.setProperty('--mx', `${ev.clientX - r.left}px`);
+    el.style.setProperty('--my', `${ev.clientY - r.top}px`);
+  });
+}
+
+function attachTiltedCard(el: HTMLElement | null, maxDeg = 4.5, skipSelector?: string) {
+  if (!el || REDUCED_MOTION) return;
+  el.addEventListener('pointermove', (ev) => {
+    if (skipSelector && (ev.target as HTMLElement)?.closest(skipSelector)) {
+      el.style.transform = '';
+      return;
+    }
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const px = (ev.clientX - r.left) / r.width - 0.5;
+    const py = (ev.clientY - r.top) / r.height - 0.5;
+    const rx = (-py * maxDeg * 2).toFixed(2);
+    const ry = (px * maxDeg * 2).toFixed(2);
+    el.style.transform = `perspective(760px) rotateX(${rx}deg) rotateY(${ry}deg)`;
+  });
+  el.addEventListener('pointerleave', () => {
+    el.style.transform = '';
+  });
+}
+
+function attachMagnetic(el: HTMLElement | null, strength = 2.2) {
+  if (!el || REDUCED_MOTION) return;
+  el.addEventListener('pointermove', (ev) => {
+    if ((el as HTMLButtonElement).disabled) return;
+    const r = el.getBoundingClientRect();
+    const dx = ((ev.clientX - r.left) / Math.max(1, r.width) - 0.5) * 2 * strength;
+    const dy = ((ev.clientY - r.top) / Math.max(1, r.height) - 0.5) * 2 * strength;
+    el.style.transform = `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0)`;
+  });
+  el.addEventListener('pointerleave', () => {
+    el.style.transform = '';
+  });
+}
+
+function syncPillSlider(container: HTMLElement, activeEl: HTMLElement | null, sliderEl: HTMLElement) {
+  if (!activeEl || !container.offsetWidth) {
+    sliderEl.style.width = '0px';
+    sliderEl.style.height = '0px';
+    return;
+  }
+  const cRect = container.getBoundingClientRect();
+  const aRect = activeEl.getBoundingClientRect();
+  const x = aRect.left - cRect.left + container.scrollLeft;
+  const y = aRect.top - cRect.top + container.scrollTop;
+  sliderEl.style.width = `${aRect.width.toFixed(1)}px`;
+  sliderEl.style.height = `${aRect.height.toFixed(1)}px`;
+  sliderEl.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+}
+
+function syncAllSliders() {
+  const activeCat = catRowEl.querySelector<HTMLElement>('.cat-pill.selected');
+  if (activeCat) {
+    catSlider.dataset.cat = activeCat.dataset.cat || 'fix';
+    syncPillSlider(catRowEl, activeCat, catSlider);
+  }
+  const activeFilter = filterTabsEl.querySelector<HTMLElement>('.filter-tab.active');
+  if (activeFilter) {
+    syncPillSlider(filterTabsEl, activeFilter, filterSlider);
+  }
+}
+
+// ---------- Native 3D Canvas Engines (Offline CSP-Safe, Auto-Pausing) ----------
+
+class EmptyPrism3D {
+  private canvas: HTMLCanvasElement;
+  private ctx: CanvasRenderingContext2D;
+  private rafId = 0;
+  private running = false;
+  private t = 0;
+  private targetRx = 0;
+  private targetRy = 0;
+  private curRx = 0;
+  private curRy = 0;
+  private particles: Array<{ x: number; y: number; z: number; s: number; c: number }> = [];
+  private vertices: Array<[number, number, number]> = [
+    [0, -1.25, 0],
+    [1.05, 0, 0],
+    [0, 0, 1.05],
+    [-1.05, 0, 0],
+    [0, 0, -1.05],
+    [0, 1.25, 0],
+  ];
+  private edges: Array<[number, number]> = [
+    [0, 1], [0, 2], [0, 3], [0, 4],
+    [5, 1], [5, 2], [5, 3], [5, 4],
+    [1, 2], [2, 3], [3, 4], [4, 1],
+  ];
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d')!;
+    for (let i = 0; i < 42; i++) {
+      this.particles.push({
+        x: (Math.random() - 0.5) * 4.4,
+        y: (Math.random() - 0.5) * 3.0,
+        z: (Math.random() - 0.5) * 3.6,
+        s: 0.7 + Math.random() * 1.6,
+        c: Math.random() > 0.35 ? 0 : 1,
+      });
+    }
+    window.addEventListener('pointermove', (ev) => {
+      if (!this.running) return;
+      this.targetRy = (ev.clientX / Math.max(1, window.innerWidth) - 0.5) * 0.7;
+      this.targetRx = (ev.clientY / Math.max(1, window.innerHeight) - 0.5) * 0.45;
+    });
+  }
+
+  private resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const rect = this.canvas.getBoundingClientRect();
+    const w = Math.max(1, Math.round(rect.width * dpr));
+    const h = Math.max(1, Math.round(rect.height * dpr));
+    if (this.canvas.width !== w || this.canvas.height !== h) {
+      this.canvas.width = w;
+      this.canvas.height = h;
+    }
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { w: rect.width, h: rect.height };
+  }
+
+  private project(x: number, y: number, z: number, cx: number, cy: number, scale: number, rx: number, ry: number) {
+    const cosy = Math.cos(ry), siny = Math.sin(ry);
+    const cosx = Math.cos(rx), sinx = Math.sin(rx);
+    const x1 = x * cosy + z * siny;
+    const z1 = -x * siny + z * cosy;
+    const y2 = y * cosx - z1 * sinx;
+    const z2 = y * sinx + z1 * cosx;
+    const fov = 4.2;
+    const p = fov / Math.max(1.2, fov + z2);
+    return { sx: cx + x1 * scale * p, sy: cy + y2 * scale * p, p, z: z2 };
+  }
+
+  private drawFrame = () => {
+    if (!this.running) return;
+    if (document.hidden) {
+      this.stop();
+      return;
+    }
+    const { w, h } = this.resize();
+    const c = this.ctx;
+    c.clearRect(0, 0, w, h);
+
+    this.t += REDUCED_MOTION ? 0 : 0.0085;
+    this.curRx += (this.targetRx - this.curRx) * 0.05;
+    this.curRy += (this.targetRy - this.curRy) * 0.05;
+
+    const cx = w * 0.5;
+    const cy = h * 0.48;
+    const scale = Math.min(w, h) * 0.34;
+    const ry = this.t * 0.72 + this.curRy;
+    const rx = 0.28 + Math.sin(this.t * 0.55) * 0.14 + this.curRx;
+
+    // Ambient halo behind prism
+    const g = c.createRadialGradient(cx, cy, 4, cx, cy, scale * 1.45);
+    g.addColorStop(0, 'rgba(227, 129, 91, 0.16)');
+    g.addColorStop(0.45, 'rgba(200, 90, 50, 0.05)');
+    g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    c.fillStyle = g;
+    c.fillRect(0, 0, w, h);
+
+    // Floating micro-particles
+    for (const pt of this.particles) {
+      const py = pt.y + Math.sin(this.t * 1.2 + pt.x * 2) * 0.08;
+      const proj = this.project(pt.x, py, pt.z, cx, cy, scale * 0.86, rx * 0.5, ry * 0.45);
+      const alpha = Math.max(0.08, Math.min(0.55, (proj.p - 0.55) * 0.7));
+      c.fillStyle = pt.c === 0 ? `rgba(227,129,91,${alpha.toFixed(3)})` : `rgba(190,200,225,${(alpha * 0.65).toFixed(3)})`;
+      c.beginPath();
+      c.arc(proj.sx, proj.sy, pt.s * proj.p, 0, Math.PI * 2);
+      c.fill();
+    }
+
+    // Outer viewfinder orbital ring
+    c.strokeStyle = 'rgba(227, 129, 91, 0.2)';
+    c.lineWidth = 1;
+    c.beginPath();
+    const ringSegs = 64;
+    for (let i = 0; i <= ringSegs; i++) {
+      const a = (i / ringSegs) * Math.PI * 2;
+      const p = this.project(Math.cos(a) * 1.55, 0, Math.sin(a) * 1.55, cx, cy, scale, rx + 0.55, ry * 0.35);
+      if (i === 0) c.moveTo(p.sx, p.sy);
+      else c.lineTo(p.sx, p.sy);
+    }
+    c.stroke();
+
+    // Inner counter-tilted aperture ring
+    c.strokeStyle = 'rgba(255, 255, 255, 0.09)';
+    c.setLineDash([4, 6]);
+    c.beginPath();
+    for (let i = 0; i <= ringSegs; i++) {
+      const a = (i / ringSegs) * Math.PI * 2;
+      const p = this.project(Math.cos(a) * 1.32, Math.sin(a) * 0.38, Math.sin(a) * 1.32, cx, cy, scale, -rx * 0.6, -ry * 0.5);
+      if (i === 0) c.moveTo(p.sx, p.sy);
+      else c.lineTo(p.sx, p.sy);
+    }
+    c.stroke();
+    c.setLineDash([]);
+
+    // Project 3D cinema prism wireframe
+    const pts = this.vertices.map(([vx, vy, vz]) => this.project(vx, vy, vz, cx, cy, scale, rx, ry));
+    // Translucent facets
+    const faces = [[0, 1, 2], [0, 2, 3], [0, 3, 4], [0, 4, 1], [5, 2, 1], [5, 3, 2]];
+    for (let i = 0; i < faces.length; i++) {
+      const [a, b, d] = faces[i];
+      const depth = (pts[a].z + pts[b].z + pts[d].z) / 3;
+      const shade = Math.max(0.018, Math.min(0.11, 0.06 - depth * 0.035));
+      c.fillStyle = i < 4 ? `rgba(227, 129, 91, ${shade.toFixed(3)})` : `rgba(255, 255, 255, ${(shade * 0.45).toFixed(3)})`;
+      c.beginPath();
+      c.moveTo(pts[a].sx, pts[a].sy);
+      c.lineTo(pts[b].sx, pts[b].sy);
+      c.lineTo(pts[d].sx, pts[d].sy);
+      c.closePath();
+      c.fill();
+    }
+    // Crisp specular edges
+    for (const [a, b] of this.edges) {
+      const depth = (pts[a].z + pts[b].z) * 0.5;
+      const alpha = Math.max(0.14, Math.min(0.68, 0.42 - depth * 0.2));
+      c.strokeStyle = `rgba(235, 160, 128, ${alpha.toFixed(3)})`;
+      c.lineWidth = depth < 0 ? 1.35 : 0.9;
+      c.beginPath();
+      c.moveTo(pts[a].sx, pts[a].sy);
+      c.lineTo(pts[b].sx, pts[b].sy);
+      c.stroke();
+    }
+    // Luminous vertices
+    for (const p of pts) {
+      c.fillStyle = 'rgba(255, 224, 210, 0.85)';
+      c.beginPath();
+      c.arc(p.sx, p.sy, 2.2 * p.p, 0, Math.PI * 2);
+      c.fill();
+    }
+
+    this.rafId = window.requestAnimationFrame(this.drawFrame);
+  };
+
+  start() {
+    if (this.running || document.hidden) return;
+    this.running = true;
+    this.drawFrame();
+  }
+
+  stop() {
+    this.running = false;
+    if (this.rafId) {
+      window.cancelAnimationFrame(this.rafId);
+      this.rafId = 0;
+    }
+  }
+}
+
+class AudioOrb3D {
+  private canvas: HTMLCanvasElement;
+  private ctx: CanvasRenderingContext2D;
+  private videoEl: HTMLVideoElement;
+  private rafId = 0;
+  private running = false;
+  private t = 0;
+  private spherePts: Array<{ x: number; y: number; z: number; idx: number }> = [];
+  private audioCtx: AudioContext | null = null;
+  private analyser: AnalyserNode | null = null;
+  private sourceNode: MediaElementAudioSourceNode | null = null;
+  private freqData: Uint8Array<ArrayBuffer> | null = null;
+  private audioInitFailed = false;
+
+  constructor(canvas: HTMLCanvasElement, videoEl: HTMLVideoElement) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d')!;
+    this.videoEl = videoEl;
+
+    // Fibonacci sphere lattice (~180 luminous dots)
+    const count = 180;
+    const golden = Math.PI * (3 - Math.sqrt(5));
+    for (let i = 0; i < count; i++) {
+      const y = 1 - (i / (count - 1)) * 2;
+      const radius = Math.sqrt(Math.max(0, 1 - y * y));
+      const theta = golden * i;
+      this.spherePts.push({
+        x: Math.cos(theta) * radius,
+        y,
+        z: Math.sin(theta) * radius,
+        idx: i,
+      });
+    }
+  }
+
+  private ensureAudioGraph() {
+    if (this.audioInitFailed) return;
+    if (this.audioCtx) {
+      if (this.audioCtx.state === 'suspended') {
+        void this.audioCtx.resume().catch(() => {});
+      }
+      return;
+    }
+    try {
+      const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AC) {
+        this.audioInitFailed = true;
+        return;
+      }
+      const ctx = new AC();
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 128;
+      analyser.smoothingTimeConstant = 0.8;
+      // Attach MediaElementSource at most once and ALWAYS route through destination so audio never mutes!
+      const src = ctx.createMediaElementSource(this.videoEl);
+      src.connect(analyser);
+      analyser.connect(ctx.destination);
+      this.audioCtx = ctx;
+      this.analyser = analyser;
+      this.sourceNode = src;
+      this.freqData = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
+      if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
+    } catch {
+      this.audioInitFailed = true;
+    }
+  }
+
+  resumeIfNeeded() {
+    if (this.audioCtx && this.audioCtx.state === 'suspended') {
+      void this.audioCtx.resume().catch(() => {});
+    }
+  }
+
+  private resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const rect = this.canvas.getBoundingClientRect();
+    const w = Math.max(1, Math.round(rect.width * dpr));
+    const h = Math.max(1, Math.round(rect.height * dpr));
+    if (this.canvas.width !== w || this.canvas.height !== h) {
+      this.canvas.width = w;
+      this.canvas.height = h;
+    }
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { w: rect.width, h: rect.height };
+  }
+
+  private drawFrame = () => {
+    if (!this.running) return;
+    if (document.hidden) {
+      this.stop();
+      return;
+    }
+    const { w, h } = this.resize();
+    const c = this.ctx;
+    c.clearRect(0, 0, w, h);
+
+    const playing = !this.videoEl.paused;
+    let avgEnergy = 0;
+    if (this.analyser && this.freqData && playing) {
+      this.analyser.getByteFrequencyData(this.freqData);
+      let sum = 0;
+      for (let i = 0; i < this.freqData.length; i++) sum += this.freqData[i];
+      avgEnergy = sum / (this.freqData.length * 255);
+    } else if (playing) {
+      avgEnergy = 0.22 + Math.abs(Math.sin(this.t * 3.1)) * 0.16;
+    }
+
+    this.t += REDUCED_MOTION ? 0 : (playing ? 0.014 : 0.006);
+    const cx = w * 0.5;
+    const cy = h * 0.5;
+    const baseR = Math.min(w, h) * 0.36;
+
+    // Breathing radial glow
+    const glowR = baseR * (1.35 + avgEnergy * 0.65);
+    const bg = c.createRadialGradient(cx, cy, 2, cx, cy, glowR);
+    bg.addColorStop(0, `rgba(168, 85, 247, ${(0.22 + avgEnergy * 0.35).toFixed(3)})`);
+    bg.addColorStop(0.55, `rgba(200, 90, 50, ${(0.08 + avgEnergy * 0.14).toFixed(3)})`);
+    bg.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = bg;
+    c.fillRect(0, 0, w, h);
+
+    const ry = this.t * 0.9;
+    const rx = 0.35 + Math.sin(this.t * 0.45) * 0.18;
+    const cosy = Math.cos(ry), siny = Math.sin(ry);
+    const cosx = Math.cos(rx), sinx = Math.sin(rx);
+
+    // Dual inclined harmonic orbital rings
+    for (let ring = 0; ring < 2; ring++) {
+      const tilt = ring === 0 ? 0.42 : -0.58;
+      const rad = baseR * (ring === 0 ? 1.24 + avgEnergy * 0.28 : 1.42 + avgEnergy * 0.22);
+      c.strokeStyle = ring === 0
+        ? `rgba(196, 181, 253, ${(0.22 + avgEnergy * 0.35).toFixed(3)})`
+        : `rgba(227, 129, 91, ${(0.16 + avgEnergy * 0.25).toFixed(3)})`;
+      c.lineWidth = ring === 0 ? 1.3 : 1;
+      c.beginPath();
+      const segs = 72;
+      for (let i = 0; i <= segs; i++) {
+        const a = (i / segs) * Math.PI * 2;
+        const bin = this.freqData ? this.freqData[i % this.freqData.length] / 255 : 0;
+        const wobble = playing ? (bin * 0.24 + Math.sin(a * 6 + this.t * 4) * 0.03) : Math.sin(a * 4 + this.t * 2) * 0.025;
+        const r = rad * (1 + wobble);
+        const x = Math.cos(a) * r;
+        const y = Math.sin(a) * r * Math.sin(tilt);
+        const z = Math.sin(a) * r * Math.cos(tilt);
+        const px = cx + (x * cosy + z * siny);
+        const py = cy + (y * cosx - (-x * siny + z * cosy) * sinx) * 0.86;
+        if (i === 0) c.moveTo(px, py);
+        else c.lineTo(px, py);
+      }
+      c.stroke();
+    }
+
+    // 3D Sound-Orb fibonacci particles
+    for (const p of this.spherePts) {
+      const binIdx = p.idx % (this.freqData?.length || 32);
+      const bin = this.freqData && playing ? this.freqData[binIdx] / 255 : 0;
+      const breath = Math.sin(this.t * 2.2 + p.y * 4 + p.x * 3) * (playing ? 0.08 : 0.045);
+      const amp = 1 + breath + bin * 0.42;
+
+      const x0 = p.x * baseR * amp;
+      const y0 = p.y * baseR * amp;
+      const z0 = p.z * baseR * amp;
+      const x1 = x0 * cosy + z0 * siny;
+      const z1 = -x0 * siny + z0 * cosy;
+      const y2 = y0 * cosx - z1 * sinx;
+      const z2 = y0 * sinx + z1 * cosx;
+
+      const depth = (z2 / Math.max(1, baseR * 1.4) + 1) * 0.5;
+      const scale = 0.65 + depth * 0.72;
+      const alpha = Math.max(0.12, Math.min(0.92, 0.22 + depth * 0.65 + bin * 0.25));
+      const mixWarm = bin > 0.45 || p.idx % 7 === 0;
+      c.fillStyle = mixWarm
+        ? `rgba(227, 129, 91, ${alpha.toFixed(3)})`
+        : `rgba(192, 132, 252, ${alpha.toFixed(3)})`;
+      c.beginPath();
+      c.arc(cx + x1 * scale, cy + y2 * scale, (1.2 + bin * 2.1) * scale, 0, Math.PI * 2);
+      c.fill();
+    }
+
+    this.rafId = window.requestAnimationFrame(this.drawFrame);
+  };
+
+  start() {
+    this.ensureAudioGraph();
+    if (this.running || document.hidden) return;
+    this.running = true;
+    this.drawFrame();
+  }
+
+  stop() {
+    this.running = false;
+    if (this.rafId) {
+      window.cancelAnimationFrame(this.rafId);
+      this.rafId = 0;
+    }
+  }
+}
+
+const emptyPrism3d = new EmptyPrism3D(empty3dCanvas);
+const audioOrb3d = new AudioOrb3D(audio3dCanvas, mainVideo);
 
 // ---------- Helpers ----------
 
@@ -257,18 +751,47 @@ function getOrientationTag(w: number, h: number): { mode: 'portrait' | 'landscap
   return { mode: 'square', label: '方屏' };
 }
 
+function getCompareLayout(
+  mainW?: number,
+  mainH?: number,
+  cmpW?: number,
+  cmpH?: number
+): 'stack' | 'side' {
+  const mw = mainW || mainVideo.videoWidth || state.video?.width || 1920;
+  const mh = mainH || mainVideo.videoHeight || state.video?.height || 1080;
+  const mainOrient = getOrientationTag(mw, mh).mode;
+  if (mainOrient === 'landscape') return 'stack';
+  if (mainOrient === 'portrait') return 'side';
+
+  const cw = cmpW || compareVideo.videoWidth || state.compareVideo?.width || 0;
+  const ch = cmpH || compareVideo.videoHeight || state.compareVideo?.height || 0;
+  if (cw && ch) {
+    const cmpOrient = getOrientationTag(cw, ch).mode;
+    if (cmpOrient === 'landscape') return 'stack';
+    if (cmpOrient === 'portrait') return 'side';
+  }
+  return stageWrap.clientWidth >= stageWrap.clientHeight ? 'side' : 'stack';
+}
+
 function applyVideoOrientationLayout(w?: number, h?: number) {
   const vw = w || mainVideo.videoWidth || state.video?.width || 1920;
   const vh = h || mainVideo.videoHeight || state.video?.height || 1080;
   const { mode, label } = getOrientationTag(vw, vh);
   const prevOrient = document.body.dataset.orientation;
-  if (prevOrient && prevOrient !== mode) {
+  const prevCompare = document.body.dataset.compare;
+  const nextCompare = state.compareVideo ? 'true' : 'false';
+  if ((prevOrient && prevOrient !== mode) || (prevCompare && prevCompare !== nextCompare)) {
     state.userSplitRowPct = null;
     state.userSplitColPct = null;
   }
   const ratioNum = Math.max(0.25, Math.min(4, vw / Math.max(1, vh)));
   document.body.dataset.orientation = mode;
-  document.body.dataset.compare = state.compareVideo ? 'true' : 'false';
+  document.body.dataset.compare = nextCompare;
+  if (state.compareVideo) {
+    document.body.dataset.compareLayout = getCompareLayout(vw, vh);
+  } else {
+    delete document.body.dataset.compareLayout;
+  }
   stageWrap.style.setProperty('--video-aspect', `${vw} / ${vh}`);
   stageWrap.style.setProperty('--video-ratio-num', ratioNum.toFixed(4));
   if (state.video) {
@@ -290,10 +813,11 @@ function fitVideoStage() {
 
   if (state.compareVideo && !comparePane.classList.contains('hidden')) {
     const gap = 8;
-    const eachMaxW = Math.max(60, (availW - gap) / 2);
     const cw = compareVideo.videoWidth || state.compareVideo.width || vw;
     const ch = compareVideo.videoHeight || state.compareVideo.height || vh;
     const cmpRatio = Math.max(0.2, Math.min(5, cw / Math.max(1, ch)));
+    const compareLayout = getCompareLayout(vw, vh, cw, ch);
+    document.body.dataset.compareLayout = compareLayout;
 
     const fitBox = (ratio: number, maxW: number, maxH: number) => {
       let w = maxW;
@@ -304,8 +828,45 @@ function fitVideoStage() {
       }
       return { w: Math.max(40, Math.floor(w)), h: Math.max(40, Math.floor(h)) };
     };
-    const mBox = fitBox(mainRatio, eachMaxW, availH);
-    const cBox = fitBox(cmpRatio, eachMaxW, availH);
+
+    const ratioSpread = Math.max(mainRatio, cmpRatio) / Math.min(mainRatio, cmpRatio);
+    let mBox: { w: number; h: number };
+    let cBox: { w: number; h: number };
+
+    if (compareLayout === 'stack') {
+      // Landscape compare: stack top & bottom so each frame uses full horizontal width
+      const usableH = Math.max(80, availH - gap);
+      if (ratioSpread <= 1.6) {
+        const hMainFull = availW / mainRatio;
+        const hCmpFull = availW / cmpRatio;
+        const totalH = hMainFull + hCmpFull;
+        const scale = totalH > usableH ? usableH / totalH : 1;
+        const sharedW = Math.max(40, Math.floor(availW * scale));
+        mBox = { w: sharedW, h: Math.max(40, Math.floor(hMainFull * scale)) };
+        cBox = { w: sharedW, h: Math.max(40, Math.floor(hCmpFull * scale)) };
+      } else {
+        const eachMaxH = Math.max(50, usableH / 2);
+        mBox = fitBox(mainRatio, availW, eachMaxH);
+        cBox = fitBox(cmpRatio, availW, eachMaxH);
+      }
+    } else {
+      // Portrait compare: place left & right so each frame uses full vertical height
+      const usableW = Math.max(80, availW - gap);
+      if (ratioSpread <= 1.6) {
+        const wMainFull = availH * mainRatio;
+        const wCmpFull = availH * cmpRatio;
+        const totalW = wMainFull + wCmpFull;
+        const scale = totalW > usableW ? usableW / totalW : 1;
+        const sharedH = Math.max(40, Math.floor(availH * scale));
+        mBox = { w: Math.max(40, Math.floor(wMainFull * scale)), h: sharedH };
+        cBox = { w: Math.max(40, Math.floor(wCmpFull * scale)), h: sharedH };
+      } else {
+        const eachMaxW = Math.max(60, usableW / 2);
+        mBox = fitBox(mainRatio, eachMaxW, availH);
+        cBox = fitBox(cmpRatio, eachMaxW, availH);
+      }
+    }
+
     mainPane.style.width = `${mBox.w}px`;
     mainPane.style.height = `${mBox.h}px`;
     comparePane.style.width = `${cBox.w}px`;
@@ -327,18 +888,27 @@ function fitVideoStage() {
 function updateAdaptiveLayout() {
   const W = document.documentElement.clientWidth || window.innerWidth || 540;
   const H = document.documentElement.clientHeight || window.innerHeight || 800;
-  document.body.classList.toggle('is-narrow', W < 470);
+  document.body.classList.toggle('is-narrow', W < 520);
   document.body.classList.toggle('is-ultra-narrow', W < 380);
+  document.body.classList.toggle('is-wide', W >= 880);
   document.body.classList.toggle('is-compact-h', H < 620);
 
   const orient = document.body.dataset.orientation || 'landscape';
   const isCompare = document.body.dataset.compare === 'true';
+  const compareLayout = isCompare ? getCompareLayout() : 'side';
+  if (isCompare) {
+    document.body.dataset.compareLayout = compareLayout;
+  } else {
+    delete document.body.dataset.compareLayout;
+  }
 
   // Switch seamlessly between side-by-side (row) and stacked (column) based on live pane size & video orientation
   const useRow =
     orient === 'portrait' && !isCompare
       ? W >= 620 && H >= 360
-      : (W >= 800 && H >= 380) || (W >= 680 && W / Math.max(1, H) >= 1.35);
+      : isCompare && compareLayout === 'stack'
+        ? (W >= 720 && H >= 400) || (W >= 660 && W / Math.max(1, H) >= 1.25)
+        : (W >= 800 && H >= 380) || (W >= 680 && W / Math.max(1, H) >= 1.35);
 
   document.body.dataset.layout = useRow ? 'row' : 'column';
 
@@ -359,13 +929,25 @@ function updateAdaptiveLayout() {
       const vw = mainVideo.videoWidth || state.video?.width || 1920;
       const vh = mainVideo.videoHeight || state.video?.height || 1080;
       const ratio = Math.max(0.25, Math.min(4, vw / Math.max(1, vh)));
-      const transportH = transportEl.offsetHeight || 78;
-      const minRightH = H < 620 ? 215 : 250;
+      const transportH = transportEl.offsetHeight || (isCompare ? 114 : 78);
+      const minRightH =
+        isCompare && compareLayout === 'stack'
+          ? H < 640 ? 220 : 242
+          : H < 620 ? 225 : 250;
       const maxLeftH = Math.max(180, workH - minRightH);
       let idealStageH: number;
       if (isCompare) {
-        const eachW = Math.max(80, (workW - 20) / 2);
-        idealStageH = Math.min(eachW / ratio + 14, workH * 0.48);
+        if (compareLayout === 'stack') {
+          const cw = compareVideo.videoWidth || state.compareVideo?.width || vw;
+          const ch = compareVideo.videoHeight || state.compareVideo?.height || vh;
+          const cmpRatio = Math.max(0.25, Math.min(4, cw / Math.max(1, ch)));
+          const fullW = Math.max(120, workW - 12);
+          const stackedNeedH = fullW / ratio + fullW / cmpRatio + 8 + 12;
+          idealStageH = Math.min(stackedNeedH, Math.max(workH * 0.62, maxLeftH - transportH));
+        } else {
+          const eachW = Math.max(80, (workW - 20) / 2);
+          idealStageH = Math.min(eachW / ratio + 14, workH * 0.54);
+        }
       } else if (orient === 'portrait') {
         idealStageH = Math.min(workH * 0.52, (workW - 24) / ratio + 14);
       } else {
@@ -376,7 +958,10 @@ function updateAdaptiveLayout() {
     }
   }
 
-  window.requestAnimationFrame(() => fitVideoStage());
+  window.requestAnimationFrame(() => {
+    fitVideoStage();
+    syncAllSliders();
+  });
 }
 
 function getRenderedVideoRect() {
@@ -556,7 +1141,7 @@ function updateTimeUI() {
   curtainTc.textContent = tc;
 
   if (state.selectedCat === 'global') {
-    composerMeta.textContent = '作用范围：整条视频（全局意见）';
+    composerMeta.textContent = '全局意见 · 整条视频';
   } else {
     composerMeta.textContent = `当前时间点：${tc} (F#${frame})`;
   }
@@ -667,14 +1252,22 @@ function toggleAudioCurtain(force?: boolean) {
   if (state.audioCurtain) {
     setDrawMode(false);
     selectCategory('audio');
+    audioOrb3d.start();
+  } else {
+    audioOrb3d.stop();
   }
 }
 
 function selectCategory(cat: NoteCategory) {
   state.selectedCat = cat;
+  let activeBtn: HTMLButtonElement | null = null;
   document.querySelectorAll<HTMLButtonElement>('#catRow .cat-pill').forEach((b) => {
-    b.classList.toggle('selected', b.dataset.cat === cat);
+    const isSel = b.dataset.cat === cat;
+    b.classList.toggle('selected', isSel);
+    if (isSel) activeBtn = b;
   });
+  catSlider.dataset.cat = cat;
+  if (activeBtn) syncPillSlider(catRowEl, activeBtn, catSlider);
   if (cat === 'global') {
     setPendingBox(null);
     setDrawMode(false);
@@ -689,19 +1282,43 @@ function selectCategory(cat: NoteCategory) {
   updateTimeUI();
 }
 
-// ---------- Render Notes & Markers ----------
+// ---------- Render Notes, Ruler Ticks & Markers ----------
+
+function renderTimelineTicks() {
+  if (!timelineTicks) return;
+  const dur = getDuration();
+  const count = dur > 0 ? Math.min(40, Math.max(12, Math.round(dur / 2))) : 20;
+  const frag = document.createDocumentFragment();
+  for (let i = 1; i < count; i++) {
+    const tick = document.createElement('div');
+    const isMajor = i % 5 === 0;
+    tick.className = `t-tick${isMajor ? ' major' : ''}`;
+    tick.style.left = `${(i / count) * 100}%`;
+    frag.appendChild(tick);
+  }
+  timelineTicks.innerHTML = '';
+  timelineTicks.appendChild(frag);
+}
+
+let lastRenderedListKey = '';
 
 function renderTimelineMarkers() {
+  renderTimelineTicks();
   timelineMarkers.innerHTML = '';
   const dur = getDuration();
   if (dur <= 0) return;
   state.notes.forEach((n, idx) => {
     if (n.category === 'global') return;
     const pct = Math.min(100, Math.max(0, (n.timeSec / dur) * 100));
+    const color = CAT_META[n.category]?.color || '#EF4444';
     const el = document.createElement('div');
     el.className = 't-marker';
     el.style.left = `${pct}%`;
-    el.style.background = CAT_META[n.category]?.color || '#EF4444';
+    el.style.background = color;
+    el.style.setProperty('--marker-color', `${color}99`);
+    el.dataset.noteIdx = String(idx + 1);
+    el.dataset.noteTc = n.timecode;
+    el.dataset.noteText = n.text.slice(0, 28);
     el.title = `#${idx + 1} [${n.timecode}] ${n.text}`;
     el.addEventListener('click', (ev) => {
       ev.stopPropagation();
@@ -726,16 +1343,28 @@ function renderNotes() {
     .map((note, idx) => ({ note, idx }))
     .filter(({ note }) => state.filterCat === 'all' || note.category === state.filterCat);
 
-  if (visible.length === 0) {
-    notesList.innerHTML = `<div class="notes-empty">暂无${state.filterCat === 'all' ? '' : CAT_META[state.filterCat].label}意见。<br/>播到问题画面按 <b>D</b> 画框，或直接输入修改意见。</div>`;
+  const nextKey = `${state.filterCat}|${visible.map(({ note }) => `${note.id}:${note.snapshotUrl ? 1 : 0}`).join(',')}`;
+  const isOnlySelectionChange = nextKey === lastRenderedListKey && notesList.querySelectorAll('.note-card').length === visible.length;
+
+  if (isOnlySelectionChange) {
+    notesList.querySelectorAll<HTMLDivElement>('.note-card').forEach((card) => {
+      card.classList.toggle('active-note', card.dataset.noteId === state.activeNoteId);
+    });
+  } else if (visible.length === 0) {
+    lastRenderedListKey = nextKey;
+    notesList.innerHTML = `<div class="notes-empty">暂无${state.filterCat === 'all' ? '' : CAT_META[state.filterCat].label}意见。<br/>播到问题画面按 <kbd>D</kbd> 画框，或直接输入修改意见。</div>`;
   } else {
+    lastRenderedListKey = nextKey;
     notesList.innerHTML = '';
-    for (const { note, idx } of visible) {
+    visible.forEach(({ note, idx }, visIdx) => {
       const card = document.createElement('div');
-      card.className = `note-card cat-${note.category}${note.id === state.activeNoteId ? ' active-note' : ''}`;
-      const tcLabel = note.category === 'global' ? 'GLOBAL' : `${note.timecode} · F#${note.frame}`;
+      card.className = `note-card spotlight cat-${note.category}${note.id === state.activeNoteId ? ' active-note' : ''}${REDUCED_MOTION ? '' : ' animate-in'}`;
+      card.dataset.noteId = note.id;
+      card.style.setProperty('--stagger', `${Math.min(visIdx, 8) * 32}ms`);
+      const tcChip = note.category === 'global' ? 'GLOBAL' : note.timecode;
+      const subMeta = note.category === 'global' ? `#${idx + 1}` : `#${idx + 1} · F#${note.frame}`;
       const coordsHtml = note.box
-        ? `<div class="note-box-coords">框选: (${note.box.px}, ${note.box.py}) ${note.box.pw}×${note.box.ph}px</div>`
+        ? `<div class="note-box-coords">${ICONS.box}<span>${note.box.px}, ${note.box.py} · ${note.box.pw}×${note.box.ph}</span></div>`
         : '';
       const thumbHtml = note.snapshotUrl
         ? `<img class="note-thumb" src="${note.snapshotUrl}" alt="frame" />`
@@ -744,11 +1373,11 @@ function renderNotes() {
       card.innerHTML = `
         <div class="note-top">
           <div class="note-meta">
-            <span>#${idx + 1}</span>
-            <span class="note-tag ${note.category}">${CAT_META[note.category].label}</span>
-            <span>${tcLabel}</span>
+            <span class="note-tc">${tcChip}</span>
+            <span class="note-cat-inline ${note.category}"><span class="cat-dot ${note.category}"></span>${CAT_META[note.category].label}</span>
+            <span class="note-sub-meta">${subMeta}</span>
           </div>
-          <button class="ghost btn-del" data-id="${note.id}" title="删除" style="padding:1px 5px;font-size:11px;color:var(--text-dim);">✕</button>
+          <button class="ghost btn-del" data-id="${note.id}" title="删除意见" style="padding:2px 4px;color:var(--text-dim);">${ICONS.close}</button>
         </div>
         <div class="note-body">
           <div class="note-text"></div>
@@ -757,6 +1386,9 @@ function renderNotes() {
         ${coordsHtml}
       `;
       (card.querySelector('.note-text') as HTMLDivElement).textContent = note.text;
+
+      attachSpotlight(card);
+      attachTiltedCard(card, 2.8, '.btn-del');
 
       card.addEventListener('click', (ev) => {
         if ((ev.target as HTMLElement).closest('.btn-del')) return;
@@ -785,7 +1417,7 @@ function renderNotes() {
       });
 
       notesList.appendChild(card);
-    }
+    });
   }
 
   const hasNotes = state.notes.length > 0;
@@ -925,13 +1557,12 @@ function renderSessionStrip() {
 function exitCompareMode(notifyToast = true) {
   state.compareVideo = null;
   state.savedViewComparePath = '';
-  document.body.dataset.compare = 'false';
   comparePane.classList.add('hidden');
   mainLabel.classList.add('hidden');
   compareAudioBar.classList.remove('show');
   btnCompare.classList.remove('active');
-  btnCompare.innerHTML = '⇄<span class="btn-label"> 对比</span>';
-  btnCompare.title = '加载参考视频做并排对比';
+  btnCompare.innerHTML = `${ICONS.compare}<span class="btn-label">对比</span>`;
+  btnCompare.title = '加载参考视频做对比（横版上下 / 竖版左右）';
   compareVideo.pause();
   compareVideo.removeAttribute('src');
   compareVideo.load();
@@ -986,14 +1617,16 @@ function hydrateSession(payload: SessionPayload | undefined) {
     state.compareVideo = null;
     state.notes = [];
     emptyStage.classList.add('show');
+    emptyPrism3d.start();
     videoTitleEl.textContent = 'DADA Video Review';
-    videoSpecsEl.textContent = '尚未加载视频 · 点右上角「📂 视频」选择';
+    videoSpecsEl.textContent = '尚未加载视频 · 点击右上角「视频」选择';
     renderSessionStrip();
     renderNotes();
     return;
   }
 
   emptyStage.classList.remove('show');
+  emptyPrism3d.stop();
   refreshPopover.classList.remove('show');
   state.sessionId = payload.sessionId || payload.video.id;
   state.episodeId = payload.episodeId || '';
@@ -1008,7 +1641,6 @@ function hydrateSession(payload: SessionPayload | undefined) {
   setDrawMode(false);
 
   videoTitleEl.textContent = payload.video.title || payload.video.name;
-  applyVideoOrientationLayout(payload.video.width, payload.video.height);
 
   if (mainVideo.src !== payload.video.url) {
     mainVideo.src = payload.video.url;
@@ -1022,7 +1654,7 @@ function hydrateSession(payload: SessionPayload | undefined) {
     mainLabel.textContent = `当前: ${payload.video.title || payload.video.name}`;
     compareAudioBar.classList.add('show');
     btnCompare.classList.add('active');
-    btnCompare.innerHTML = '✕<span class="btn-label"> 退出对比</span>';
+    btnCompare.innerHTML = `${ICONS.close}<span class="btn-label">退出对比</span>`;
     btnCompare.title = '点击退出对比模式，恢复单画面';
     if (compareVideo.src !== state.compareVideo.url) {
       compareVideo.src = state.compareVideo.url;
@@ -1033,13 +1665,14 @@ function hydrateSession(payload: SessionPayload | undefined) {
     mainLabel.classList.add('hidden');
     compareAudioBar.classList.remove('show');
     btnCompare.classList.remove('active');
-    btnCompare.innerHTML = '⇄<span class="btn-label"> 对比</span>';
-    btnCompare.title = '加载参考视频做并排对比';
+    btnCompare.innerHTML = `${ICONS.compare}<span class="btn-label">对比</span>`;
+    btnCompare.title = '加载参考视频做对比（横版上下 / 竖版左右）';
     compareVideo.pause();
     compareVideo.removeAttribute('src');
     compareVideo.load();
   }
 
+  applyVideoOrientationLayout(payload.video.width, payload.video.height);
   applyPlaybackRate();
   applyCompareAudio();
   renderSessionStrip();
@@ -1059,8 +1692,8 @@ app.ontoolresult = (result) => {
 };
 
 app.onhostcontextchanged = (hostCtx) => {
-  if (hostCtx.theme) applyDocumentTheme(hostCtx.theme);
-  if (hostCtx.styles?.variables) applyHostStyleVariables(hostCtx.styles.variables);
+  // Keep locked neutral darkroom surfaces so host light theme never shifts video perception
+  applyDocumentTheme('dark');
   if (hostCtx.styles?.css?.fonts) applyHostFonts(hostCtx.styles.css.fonts);
 };
 
@@ -1080,14 +1713,15 @@ mainVideo.addEventListener('loadedmetadata', () => {
 });
 
 mainVideo.addEventListener('play', () => {
-  btnPlay.textContent = '⏸';
+  btnPlay.innerHTML = ICONS.pause;
+  audioOrb3d.resumeIfNeeded();
   if (state.activeNoteId) {
     state.activeNoteId = '';
     renderNotes();
   }
   drawOverlay();
 });
-mainVideo.addEventListener('pause', () => { btnPlay.textContent = '▶'; updateTimeUI(); });
+mainVideo.addEventListener('pause', () => { btnPlay.innerHTML = ICONS.play; updateTimeUI(); });
 mainVideo.addEventListener('timeupdate', () => {
   updateTimeUI();
   if (state.compareVideo && compareVideo.src && !mainVideo.paused) {
@@ -1097,7 +1731,13 @@ mainVideo.addEventListener('timeupdate', () => {
   }
 });
 mainVideo.addEventListener('seeked', () => updateTimeUI());
-compareVideo.addEventListener('loadedmetadata', () => fitVideoStage());
+compareVideo.addEventListener('loadedmetadata', () => {
+  if (state.compareVideo) {
+    if (compareVideo.videoWidth) state.compareVideo.width = compareVideo.videoWidth;
+    if (compareVideo.videoHeight) state.compareVideo.height = compareVideo.videoHeight;
+  }
+  updateAdaptiveLayout();
+});
 window.addEventListener('resize', () => updateAdaptiveLayout());
 if (typeof ResizeObserver !== 'undefined') {
   const rootRo = new ResizeObserver(() => updateAdaptiveLayout());
@@ -1122,7 +1762,11 @@ window.addEventListener('pointermove', (ev) => {
     state.userSplitColPct = pct;
     leftColEl.style.setProperty('--split-col-w', `${pct.toFixed(1)}%`);
   } else {
-    const pct = Math.max(24, Math.min(74, ((ev.clientY - rect.top) / Math.max(1, rect.height)) * 100));
+    const maxPct =
+      document.body.dataset.compare === 'true' && document.body.dataset.compareLayout === 'stack'
+        ? 80
+        : 74;
+    const pct = Math.max(24, Math.min(maxPct, ((ev.clientY - rect.top) / Math.max(1, rect.height)) * 100));
     state.userSplitRowPct = pct;
     leftColEl.style.setProperty('--split-row-h', `${pct.toFixed(1)}%`);
   }
@@ -1140,7 +1784,7 @@ splitResizer.addEventListener('dblclick', () => {
   showToast('已恢复自动适配比例');
 });
 
-// Timeline scrubbing
+// Timeline scrubbing + Hover Timecode / Marker Preview Tooltip
 let isScrubbing = false;
 function scrubFromEvent(ev: MouseEvent) {
   const rect = timelineRail.getBoundingClientRect();
@@ -1155,6 +1799,39 @@ timelineTrack.addEventListener('mousedown', (ev) => {
   }
   isScrubbing = true;
   scrubFromEvent(ev);
+});
+timelineTrack.addEventListener('pointermove', (ev) => {
+  const rect = timelineRail.getBoundingClientRect();
+  const dur = getDuration();
+  if (!rect.width) return;
+  const rawX = Math.min(rect.width, Math.max(0, ev.clientX - rect.left));
+  const clampedX = Math.min(rect.width - 54, Math.max(54, rawX));
+  timelineHoverTip.style.left = `${clampedX.toFixed(1)}px`;
+
+  const marker = (ev.target as HTMLElement)?.closest('.t-marker') as HTMLElement | null;
+  if (marker?.dataset.noteIdx) {
+    const tc = marker.dataset.noteTc || '00:00.000';
+    const snip = marker.dataset.noteText || '';
+    timelineHoverTip.textContent = '';
+    const strong = document.createElement('span');
+    strong.textContent = `#${marker.dataset.noteIdx} · ${tc}`;
+    timelineHoverTip.appendChild(strong);
+    if (snip) {
+      const span = document.createElement('span');
+      span.className = 'tip-note';
+      span.textContent = snip;
+      timelineHoverTip.appendChild(span);
+    }
+  } else {
+    const ratio = rawX / rect.width;
+    const sec = dur > 0 ? ratio * dur : 0;
+    const frame = Math.round(sec * getFps());
+    timelineHoverTip.textContent = `${formatTimecode(sec)} · F#${frame}`;
+  }
+  timelineHoverTip.classList.add('show');
+});
+timelineTrack.addEventListener('pointerleave', () => {
+  timelineHoverTip.classList.remove('show');
 });
 window.addEventListener('mousemove', (ev) => {
   if (isScrubbing) scrubFromEvent(ev);
@@ -1244,6 +1921,7 @@ document.querySelectorAll<HTMLButtonElement>('#filterTabs .filter-tab').forEach(
     state.filterCat = (btn.dataset.filter || 'all') as 'all' | NoteCategory;
     document.querySelectorAll('#filterTabs .filter-tab').forEach((x) => x.classList.remove('active'));
     btn.classList.add('active');
+    syncPillSlider(filterTabsEl, btn, filterSlider);
     renderNotes();
   });
 });
@@ -1366,7 +2044,7 @@ btnSendChat.addEventListener('click', async () => {
       });
       await copyToClipboard(prompt);
       state.awaitingRevision = true;
-      showToast(`✅ 已复制审片意见并存盘！回 ${WEB_CLIENT_LABEL} 粘贴发送（或直接说「按审片意见改」）`);
+      showToast(`已复制审片意见并存盘，回 ${WEB_CLIENT_LABEL} 粘贴发送`);
     } catch {
       await copyToClipboard(prompt);
       showToast(`已复制到剪贴板！请回 ${WEB_CLIENT_LABEL} 粘贴发送`);
@@ -1469,7 +2147,7 @@ async function askOwningChatToOpenLatest() {
     if (res?.isError) showToast('宿主拒绝发送，请直接从列表选择视频');
     else showToast('已通知左侧当前对话推送最新视频…');
   } catch {
-    showToast('发送失败，请从「📂 视频」列表点选');
+    showToast('发送失败，请从「视频」列表点选');
   }
 }
 
@@ -1480,7 +2158,7 @@ function showRefreshPopover(sessions: ActiveSessionItem[]) {
   if (!IS_WEB_MODE && state.canSendMessage) {
     const askBtn = document.createElement('button');
     askBtn.className = 'refresh-pop-btn ask-chat';
-    askBtn.textContent = '📍 拉取左侧本对话最新视频';
+    askBtn.innerHTML = `${ICONS.sync}<span>拉取左侧本对话最新视频</span>`;
     askBtn.addEventListener('click', () => void askOwningChatToOpenLatest());
     refreshPopList.appendChild(askBtn);
   }
@@ -1515,13 +2193,13 @@ function renderRecentList() {
   if (pushedSessions.length > 0) {
     const sec1 = document.createElement('div');
     sec1.className = 'drawer-sec-title';
-    sec1.textContent = '📌 各对话最近推送的审片视频';
+    sec1.innerHTML = `${ICONS.pin}<span>各对话最近推送的审片视频</span>`;
     recentList.appendChild(sec1);
 
     for (const s of pushedSessions) {
       const isCur = Boolean(state.video && s.videoPath === state.video.path);
       const btn = document.createElement('button');
-      btn.className = 'recent-item';
+      btn.className = 'recent-item spotlight';
       if (isCur) btn.style.borderColor = 'var(--accent)';
       const t = formatShortTime(s.openedAt || s.updatedAt);
       const badge = isCur ? '当前' : s.notesCount > 0 ? `${s.notesCount}条意见` : '待审';
@@ -1534,6 +2212,7 @@ function renderRecentList() {
       `;
       (btn.querySelector('.recent-name') as HTMLDivElement).textContent = s.title;
       (btn.querySelector('.recent-sub') as HTMLDivElement).textContent = s.videoPath.split('/').slice(-2).join('/');
+      attachSpotlight(btn);
       btn.addEventListener('click', () => loadPickedPath(s.videoPath));
       recentList.appendChild(btn);
     }
@@ -1550,12 +2229,12 @@ function renderRecentList() {
     const sec2 = document.createElement('div');
     sec2.className = 'drawer-sec-title';
     sec2.style.marginTop = '8px';
-    sec2.textContent = '🗂 磁盘最近渲染文件';
+    sec2.innerHTML = `${ICONS.disk}<span>磁盘最近渲染文件</span>`;
     recentList.appendChild(sec2);
 
     for (const item of filtered) {
       const btn = document.createElement('button');
-      btn.className = 'recent-item';
+      btn.className = 'recent-item spotlight';
       btn.innerHTML = `
         <div style="min-width:0;flex:1;">
           <div class="recent-name"></div>
@@ -1565,19 +2244,20 @@ function renderRecentList() {
       `;
       (btn.querySelector('.recent-name') as HTMLDivElement).textContent = item.name;
       (btn.querySelector('.recent-sub') as HTMLDivElement).textContent = item.folder;
+      attachSpotlight(btn);
       btn.addEventListener('click', () => loadPickedPath(item.path));
       recentList.appendChild(btn);
     }
   }
 
   if (!pushedSessions.length && !filtered.length) {
-    recentList.innerHTML = `<div class="notes-empty" style="padding:14px;">没有找到匹配的本地视频，请直接粘贴路径、点「浏览…」或点上方「📍 同步本对话视频」。</div>`;
+    recentList.innerHTML = `<div class="notes-empty" style="padding:14px;">没有找到匹配的本地视频，请直接粘贴路径、点「浏览…」或点上方「同步本对话视频」。</div>`;
   }
 }
 
 async function openVideoDrawer(target: 'main' | 'compare') {
   state.drawerTarget = target;
-  drawerTitle.textContent = target === 'compare' ? '选择参考视频（并排对比模式）' : '切换审片视频';
+  drawerTitle.textContent = target === 'compare' ? '选择参考视频（横版上下 / 竖版左右对比）' : '切换审片视频';
   btnAskChatFromDrawer.style.display = !IS_WEB_MODE && target === 'main' && state.canSendMessage ? '' : 'none';
   manualPathInput.value = '';
   videoDrawer.classList.add('show');
@@ -1623,7 +2303,13 @@ async function loadPickedPath(filePath: string) {
       return;
     }
     hydrateSession(res.structuredContent as SessionPayload | undefined);
-    showToast(state.drawerTarget === 'compare' ? '已开启并排对比模式' : '已切换视频');
+    showToast(
+      state.drawerTarget === 'compare'
+        ? getCompareLayout() === 'stack'
+          ? '已开启上下对比模式（横版）'
+          : '已开启左右对比模式（竖版）'
+        : '已切换视频'
+    );
   } catch (err) {
     showToast(`加载失败: ${String(err)}`);
   }
@@ -1643,11 +2329,11 @@ function setRefreshUpdateHint(newName: string) {
   state.pendingUpdateName = newName;
   if (newName) {
     btnRefresh.classList.add('has-update');
-    btnRefresh.innerHTML = `<span class="spin-icon">✨</span><span class="btn-label"> 新版</span>`;
+    btnRefresh.innerHTML = `<span class="spin-icon">${ICONS.sparkle}</span><span class="btn-label">新版</span>`;
     btnRefresh.title = `检测到新改好的视频：${newName}（点击立即切换）`;
   } else {
     btnRefresh.classList.remove('has-update');
-    btnRefresh.innerHTML = `<span class="spin-icon">↻</span><span class="btn-label"> 刷新</span>`;
+    btnRefresh.innerHTML = `<span class="spin-icon">${ICONS.refresh}</span><span class="btn-label">刷新</span>`;
     btnRefresh.title = '检查并加载同项目最新修改好的视频版本 (快捷键 R)';
   }
 }
@@ -1690,8 +2376,8 @@ async function refreshLatestVideo(silentAuto = false) {
       hydrateSession(sc.payload);
       showToast(
         sc.shiftedCompare
-          ? `✨ ${silentAuto ? '自动' : '已'}切换新版本：${sc.newName}（上一版已移至左侧对比）`
-          : `✨ ${silentAuto ? '自动' : '已'}加载新版本：${sc.newName}`
+          ? `${silentAuto ? '自动' : '已'}切换新版本：${sc.newName}（上一版已移至${getCompareLayout() === 'stack' ? '上方' : '左侧'}对比）`
+          : `${silentAuto ? '自动' : '已'}加载新版本：${sc.newName}`
       );
     } else if (sc.status === 'reloaded_same' && sc.payload) {
       hydrateSession(sc.payload);
@@ -1700,12 +2386,12 @@ async function refreshLatestVideo(silentAuto = false) {
         mainVideo.removeEventListener('loadedmetadata', restoreSeek);
       };
       mainVideo.addEventListener('loadedmetadata', restoreSeek);
-      showToast(`↻ 已重新加载更新后的视频：${sc.newName}`);
+      showToast(`已重新加载更新后的视频：${sc.newName}`);
     } else if (sc.status === 'rendering') {
       if (sc.activeSessions) state.activeSessions = sc.activeSessions;
       if (sc.recentVideos) state.recentVideos = sc.recentVideos;
       renderSessionStrip();
-      if (!silentAuto) showToast(`⏳ 新版本 ${sc.renderingName} 正在导出中，请稍后再点刷新`);
+      if (!silentAuto) showToast(`新版本 ${sc.renderingName} 正在导出中，请稍后再点刷新`);
     } else {
       if (sc.activeSessions) state.activeSessions = sc.activeSessions;
       if (sc.recentVideos) state.recentVideos = sc.recentVideos;
@@ -1737,6 +2423,7 @@ async function pollForNewRevision() {
       currentVideoPath: state.video.path,
       currentTitle: state.video.title,
       currentMtimeMs: state.video.mtimeMs || 0,
+      currentOpenedAt: state.openedAt || '',
       episodeId: state.episodeId || '',
       compareModeActive: Boolean(state.compareVideo),
       currentComparePath: state.compareVideo?.path || '',
@@ -1764,7 +2451,7 @@ async function pollForNewRevision() {
         state.isDraggingBox ||
         Boolean(state.pendingBox) ||
         noteInput.value.trim().length > 0;
-      if (!isUserBusy && (state.awaitingRevision || state.notes.length === 0)) {
+      if (!isUserBusy && state.awaitingRevision) {
         state.isPeeking = false;
         await refreshLatestVideo(true);
         return;
@@ -1809,12 +2496,29 @@ $('btnFinderPick').addEventListener('click', async () => {
   }
 });
 
+btnShortcuts.addEventListener('click', () => shortcutsModal.classList.toggle('show'));
+$('btnCloseShortcuts').addEventListener('click', () => shortcutsModal.classList.remove('show'));
+shortcutsModal.addEventListener('click', (ev) => {
+  if (ev.target === shortcutsModal) shortcutsModal.classList.remove('show');
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    emptyPrism3d.stop();
+    audioOrb3d.stop();
+  } else {
+    if (emptyStage.classList.contains('show')) emptyPrism3d.start();
+    if (state.audioCurtain) audioOrb3d.start();
+  }
+});
+
 // Keyboard shortcuts
 window.addEventListener('keydown', (ev) => {
   const tag = (ev.target as HTMLElement)?.tagName;
   const isTyping = tag === 'TEXTAREA' || tag === 'INPUT';
   if (ev.key === 'Escape') {
-    if (videoDrawer.classList.contains('show')) videoDrawer.classList.remove('show');
+    if (shortcutsModal.classList.contains('show')) shortcutsModal.classList.remove('show');
+    else if (videoDrawer.classList.contains('show')) videoDrawer.classList.remove('show');
     else if (state.drawMode) setDrawMode(false);
     else if (state.pendingBox) setPendingBox(null);
     else if (state.activeNoteId) {
@@ -1826,7 +2530,10 @@ window.addEventListener('keydown', (ev) => {
   }
   if (isTyping) return;
 
-  if (ev.code === 'Space') {
+  if (ev.key === '?') {
+    ev.preventDefault();
+    shortcutsModal.classList.toggle('show');
+  } else if (ev.code === 'Space') {
     ev.preventDefault();
     togglePlay();
   } else if (ev.key === 'ArrowLeft') {
@@ -1859,6 +2566,17 @@ window.addEventListener('keydown', (ev) => {
   }
 });
 
+// ---------- Initialize Tactile Micro-Interactions ----------
+attachSpotlight(composerCard);
+attachTiltedCard(brandEmblem, 10);
+attachTiltedCard(videoDrawerCard, 1.8);
+attachTiltedCard(shortcutsCard, 1.8);
+attachMagnetic(btnPlay, 2.0);
+attachMagnetic($('btnEmptyOpen'), 2.5);
+attachMagnetic(btnSendChat, 1.8);
+renderTimelineTicks();
+window.requestAnimationFrame(() => syncAllSliders());
+
 // ---------- Boot (Standalone Web Studio Mode vs Antigravity MCP App Mode) ----------
 (async () => {
   if (IS_WEB_MODE) {
@@ -1869,7 +2587,7 @@ window.addEventListener('keydown', (ev) => {
     btnAttachCtx.style.display = 'none';
     btnAskChatFromDrawer.style.display = 'none';
     btnSendChat.style.display = '';
-    btnSendChat.textContent = '🚀 提交审片意见（复制并交回 AI）';
+    btnSendChat.innerHTML = `${ICONS.send}<span>提交审片意见</span>`;
     btnSendChat.title = `保存审片意见到收件箱并自动复制，回 ${WEB_CLIENT_LABEL} 粘贴或说「按审片意见改」`;
     document.title = `DADA Video Review (${WEB_CLIENT_LABEL})`;
 
@@ -1883,6 +2601,7 @@ window.addEventListener('keydown', (ev) => {
     }
     updateAdaptiveLayout();
     renderNotes();
+    window.requestAnimationFrame(() => syncAllSliders());
 
     // Subscribe to live pushes when AI calls open_video_review
     if (typeof EventSource !== 'undefined') {
@@ -1891,7 +2610,7 @@ window.addEventListener('keydown', (ev) => {
         try {
           const payload = JSON.parse((ev as MessageEvent).data) as SessionPayload;
           hydrateSession(payload);
-          showToast(`✨ AI 已推送新视频：${payload.video?.title || payload.video?.name || ''}`);
+          showToast(`AI 已推送新视频：${payload.video?.title || payload.video?.name || ''}`);
         } catch {
           // ignore malformed event
         }
@@ -1904,9 +2623,9 @@ window.addEventListener('keydown', (ev) => {
     await app.connect();
     state.hasConnected = true;
     const hostCtx = app.getHostContext() as Record<string, unknown> | undefined;
-    if (hostCtx?.theme) applyDocumentTheme(hostCtx.theme as 'light' | 'dark');
-    const styles = hostCtx?.styles as { variables?: Record<string, string>; css?: { fonts?: string } } | undefined;
-    if (styles?.variables) applyHostStyleVariables(styles.variables);
+    // Always lock neutral darkroom theme so video tones stay accurate
+    applyDocumentTheme('dark');
+    const styles = hostCtx?.styles as { css?: { fonts?: string } } | undefined;
     if (styles?.css?.fonts) applyHostFonts(styles.css.fonts);
 
     const saved = hostCtx?.viewState as { version?: number; videoPath?: string; compareVideoPath?: string } | null | undefined;
@@ -1924,6 +2643,7 @@ window.addEventListener('keydown', (ev) => {
     btnAttachCtx.style.display = state.canUpdateContext ? '' : 'none';
     updateAdaptiveLayout();
     renderNotes();
+    window.requestAnimationFrame(() => syncAllSliders());
   } catch (err) {
     videoSpecsEl.textContent = `连接宿主失败: ${String(err)}`;
   }

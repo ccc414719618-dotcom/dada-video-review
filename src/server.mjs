@@ -1716,6 +1716,8 @@ async function handleRefreshLatest(
       const absCmp = currentComparePath ? path.resolve(currentComparePath) : '';
       const curStat = fs.statSync(absCur);
       const baseMtime = currentMtimeMs > 0 ? currentMtimeMs : curStat.mtimeMs;
+      const openedAtMs = currentOpenedAt ? Date.parse(currentOpenedAt) || 0 : 0;
+      const thresholdMs = peekOnly && openedAtMs > 0 ? Math.max(baseMtime, openedAtMs) : baseMtime;
       const curDir = path.dirname(absCur);
       const curDirName = path.basename(curDir);
       const curName = path.basename(absCur);
@@ -1736,7 +1738,7 @@ async function handleRefreshLatest(
           try {
             const st = fs.statSync(full);
             if (st.size < 300 * 1024) continue;
-            if (st.mtimeMs > baseMtime + 500) {
+            if (st.mtimeMs > thresholdMs + 500) {
               seenCand.add(full);
               candidates.push({ path: full, mtimeMs: st.mtimeMs, title: '', source: 'same_dir' });
             }
@@ -1754,7 +1756,7 @@ async function handleRefreshLatest(
           if (!s.videoPath || !fs.existsSync(s.videoPath)) continue;
           const full = path.resolve(s.videoPath);
           if (seenCand.has(full)) continue;
-          if (s.episodeId === episodeId && (s.mtimeMs || 0) > baseMtime + 500) {
+          if (s.episodeId === episodeId && (s.mtimeMs || 0) > thresholdMs + 500) {
             seenCand.add(full);
             candidates.push({
               path: full,
@@ -1819,7 +1821,7 @@ async function handleRefreshLatest(
       }
 
       // 2. Check if the exact same video file was overwritten in place
-      if (curStat.mtimeMs > baseMtime + 500) {
+      if (curStat.mtimeMs > thresholdMs + 500) {
         const probe = await probeVideo(absCur, 0);
         if (!probe.durationSec || probe.durationSec <= 0) {
           return {
